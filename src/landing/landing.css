@@ -32,7 +32,6 @@
 .landing .span-5 { grid-column: span 5; }
 .landing .span-6 { grid-column: span 6; }
 .landing .span-4 { grid-column: span 4; }
-.landing .start-7 { grid-column-start: 7; }
 
 /* ── Nav ─────────────────────────────────────────────────────────────────── */
 .landing-nav {
@@ -80,7 +79,7 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 44px; padding: 0 22px; border: 0; border-radius: var(--r-btn);
   background: var(--accent-grad); color: var(--on-accent); text-decoration: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 28px rgba(230, 196, 118, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 28px rgba(0, 0, 0, 0.35);
   font: 500 15px/1 var(--font-display); letter-spacing: 0.01em; cursor: pointer;
   transition: filter 150ms ease, transform 120ms ease, border-color 150ms ease, color 150ms ease;
   white-space: nowrap;
@@ -133,7 +132,7 @@
 .hero__proof span { display: inline-flex; gap: 6px; align-items: center; }
 .hero__proof b { color: var(--accent); font-weight: 500; }
 .hero__art {
-  position: relative; height: 716px; border-radius: 14px; overflow: hidden; z-index: 1;
+  position: relative; grid-column: 7 / span 6; height: 716px; border-radius: 14px; overflow: hidden; z-index: 1;
   background:
     radial-gradient(80% 60% at 18% 10%, var(--surface-3), transparent 72%),
     var(--surface-2);
@@ -323,7 +322,7 @@
   .landing-nav__link { font-size: 13px; padding: 8px 8px; }
   .hero { height: auto; min-height: 100svh; }
   .hero-text { align-items: start; }
-  .hero__text, .hero__art { grid-column: 1 / -1; }
+  .landing .hero__text, .landing .hero__art { grid-column: 1 / -1; }
   .hero__art { grid-row: 2; height: clamp(240px, 34vh, 340px); margin-top: 20px; }
   .d-side { display: none; }
   .d-win { left: 32px; top: 44px; right: 0; bottom: -30px; }

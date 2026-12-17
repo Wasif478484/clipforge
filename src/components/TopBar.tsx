@@ -1,6 +1,7 @@
 import type { Aspect } from '../types';
 import type { VideoTemplate } from '../lib/templates';
 import { Logo, TypeIcon } from '../icons';
+import { ACCENT } from '../theme';
 import { useEffect, useRef, useState } from 'react';
 import type { StorageDiagnostics } from '../lib/storage';
 import { formatBytes } from '../lib/storage';
@@ -51,11 +52,11 @@ export type ExportQuality = '720p' | '1080p' | '4K';
 /** Local starter templates reusing the existing template apply flow. */
 const STARTER_TEMPLATES: VideoTemplate[] = [
   { id: 'reels-hook', name: 'Reels Hook', desc: '9:16 · hook, retain, payoff', aspect: '9:16', tag: '9:16',
-    scaffold: { kicker: 'W A I T   F O R   I T', title: '3-SECOND HOOK', subtitle: 'Open with the payoff, then explain', handle: '@you', accent: '#e6c476' } },
+    scaffold: { kicker: 'W A I T   F O R   I T', title: '3-SECOND HOOK', subtitle: 'Open with the payoff, then explain', handle: '@you', accent: ACCENT } },
   { id: 'split-reaction', name: 'Split-Screen Reaction', desc: '16:9 · side-by-side reaction', aspect: '16:9', tag: '16:9',
-    scaffold: { kicker: 'R E A C T I O N', title: 'LEFT: CLIP · RIGHT: YOU', subtitle: 'Drop both sources and scale them side by side', handle: '@you', accent: '#8ffbe0' } },
+    scaffold: { kicker: 'R E A C T I O N', title: 'LEFT: CLIP · RIGHT: YOU', subtitle: 'Drop both sources and scale them side by side', handle: '@you', accent: ACCENT } },
   { id: 'podcast-clip', name: 'Podcast Clip', desc: '9:16 · quote-first vertical cut', aspect: '9:16', tag: '9:16',
-    scaffold: { kicker: 'F R O M   T H E   P O D C A S T', title: '"THE ONE-LINE QUOTE"', subtitle: 'Speaker name · Episode 12', handle: '@you', accent: '#e6c476' } },
+    scaffold: { kicker: 'F R O M   T H E   P O D C A S T', title: '"THE ONE-LINE QUOTE"', subtitle: 'Speaker name · Episode 12', handle: '@you', accent: ACCENT } },
 ];
 
 /** The shortcuts the editor actually registers (see useKeyboardShortcuts + ruler). */
@@ -98,6 +99,8 @@ export default function TopBar({
   const exportDialogRef = useRef<HTMLElement | null>(null);
   const moreButtonRef = useRef<HTMLButtonElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const templatesButtonRef = useRef<HTMLButtonElement | null>(null);
+  const templatesMenuRef = useRef<HTMLDivElement | null>(null);
   const exporting = exportProgress !== null || mp4Busy;
   const statusLabel = { saved: 'Saved', saving: 'Saving…', unsaved: 'Unsaved changes', failed: 'Save failed' }[saveState];
   const storageLabel = storageStatus?.available
@@ -177,6 +180,27 @@ export default function TopBar({
     };
   }, [showMore]);
 
+  // Templates menu: close on Escape (returning focus to the trigger) or outside click.
+  useEffect(() => {
+    if (!showTemplates) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (templatesMenuRef.current?.contains(target) || templatesButtonRef.current?.contains(target)) return;
+      setShowTemplates(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setShowTemplates(false);
+      templatesButtonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showTemplates]);
+
   return (
     <>
       <header className="topbar">
@@ -194,11 +218,11 @@ export default function TopBar({
           {onAddAdjustment && <button className="btn ghost small" onClick={onAddAdjustment} title="Add a filter adjustment layer on V2">Adjust</button>}
           {onApplyTemplate && (
             <div className="sticker-wrap">
-              <button className={`btn ghost small${showTemplates ? ' active' : ''}`} onClick={() => setShowTemplates((value) => !value)} aria-expanded={showTemplates} aria-haspopup="menu" title="Starter templates">
+              <button ref={templatesButtonRef} className={`btn ghost small${showTemplates ? ' active' : ''}`} onClick={() => setShowTemplates((value) => !value)} aria-expanded={showTemplates} aria-haspopup="menu" title="Starter templates">
                 Templates ▾
               </button>
               {showTemplates && (
-                <div className="sticker-menu template-menu" role="menu" aria-label="Starter templates">
+                <div ref={templatesMenuRef} className="sticker-menu template-menu" role="menu" aria-label="Starter templates">
                   {STARTER_TEMPLATES.map((template) => (
                     <button key={template.id} role="menuitem" className="template-item" onClick={() => { onApplyTemplate(template); setShowTemplates(false); }}>
                       <strong>{template.name}</strong>

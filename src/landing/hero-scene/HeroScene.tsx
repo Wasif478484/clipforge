@@ -11,6 +11,7 @@ export default function HeroScene({ paused = false }: { paused?: boolean }) {
     if (!el) return undefined;
     const handle = createHeroScene(el);
     if (!handle) {
+      console.warn('[HeroScene] WebGL unavailable; showing the static fallback.');
       setWebglUnavailable(true);
       return undefined;
     }

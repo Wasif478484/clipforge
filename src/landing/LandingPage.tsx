@@ -130,7 +130,7 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
                   <span><b>03</b> Export clean</span>
                 </div>
               </div>
-              <div className="hero__art span-6 start-7" role="img" aria-label="ClipForge editor window: a timeline with video, text and audio clips, and an export card for export.mp4">
+              <div className="hero__art" role="img" aria-label="ClipForge editor window: a timeline with video, text and audio clips, and an export card for export.mp4">
                 <div className="d-win" aria-hidden="true">
                   <div className="d-win__bar">
                     <span className="d-dots"><i /><i /><i /></span>

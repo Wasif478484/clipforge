@@ -601,15 +601,17 @@ export default function Timeline({
           <button className="timeline-tool" onClick={onSetOutPoint} title="Set out point at playhead">O</button>
           {(inPoint !== null || outPoint !== null) && <button className="timeline-tool" onClick={onClearRange} title="Clear in and out points">Clear range</button>}
         </div>
-        <div
-          className={`audio-activity${playing ? ' playing' : ''}${audioLevel === 0 ? ' silent' : ''}`}
-          style={{ '--level': audioLevel } as CSSProperties}
-          role="img"
-          aria-label="Audio activity indicator, estimated from clip volume and fades"
-          title="Audio activity (estimated from clip volume and fades — not a live meter)"
-        >
-          {[0, 1, 2, 3, 4].map((i) => <span key={i} aria-hidden="true" />)}
-        </div>
+        {playing && (
+          <div
+            className={`audio-activity playing${audioLevel === 0 ? ' silent' : ''}`}
+            style={{ '--level': audioLevel } as CSSProperties}
+            role="img"
+            aria-label="Audio activity indicator, estimated from clip volume and fades"
+            title="Audio activity (estimated from clip volume and fades — not a live meter)"
+          >
+            {[0, 1, 2, 3, 4].map((i) => <span key={i} aria-hidden="true" />)}
+          </div>
+        )}
         <div className="zoom">
           <span aria-hidden="true">−</span>
           <input

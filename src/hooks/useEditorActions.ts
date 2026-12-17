@@ -10,6 +10,7 @@ import { detectBeatTimes, detectSilence, duckGain, peakNormalizeGain, splitAtSil
 import type { SilenceRegion } from '../lib/audioTools';
 import { probeAsset } from '../media';
 import { extractClipAudio, transcribeAudioToCaptions, type TranscriptionProgress } from '../lib/transcribe';
+import { ACCENT } from '../theme';
 
 export interface DecodedAudio {
   samples: Float32Array;
@@ -317,7 +318,7 @@ export function useEditorActions({
       }
       setMarkers((previous) => [
         ...previous,
-        ...mapped.map((time) => ({ id: uid(), time, label: '♪', color: '#e6c476' })),
+        ...mapped.map((time) => ({ id: uid(), time, label: '♪', color: ACCENT })),
       ].sort((a, b) => a.time - b.time));
       showToast(`${mapped.length} beat${mapped.length === 1 ? '' : 's'} marked from ${soundClip.name}.`);
     } catch (err) {

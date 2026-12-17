@@ -22,3 +22,27 @@ test('studio shell renders preview, transport and timeline after launch', async 
   // Nothing on the timeline yet, so export stays disabled.
   await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeDisabled();
 });
+
+test('templates menu closes on outside click', async ({ page }) => {
+  await openStudio(page);
+  await page.getByRole('button', { name: /templates/i }).click();
+  await expect(page.getByRole('menu', { name: 'Starter templates' })).toBeVisible();
+  await page.locator('.timeline-title').click();
+  await expect(page.getByRole('menu', { name: 'Starter templates' })).toBeHidden();
+});
+
+test('no horizontal overflow at 1280x800', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const measure = () => page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    inner: window.innerWidth,
+  }));
+
+  await page.goto('/');
+  const landing = await measure();
+  expect(landing.scroll, 'landing overflows horizontally').toBeLessThanOrEqual(landing.inner);
+
+  await openStudio(page);
+  const editor = await measure();
+  expect(editor.scroll, 'editor overflows horizontally').toBeLessThanOrEqual(editor.inner);
+});
