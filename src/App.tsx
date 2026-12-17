@@ -95,6 +95,7 @@ export default function App() {
     stateRef, currentTimeRef, setClips, setTexts, setSelection, setProjectName, setAspect,
     setCaptions, setMarkers, setInPoint, setOutPoint, setCurrentTime: playback.setCurrentTime,
     disconnectClipGain: audio.disconnectClipGain, showToast, setMode,
+    addAssets: media.addAssets, play: playback.play, stopPlayback: playback.stop,
   });
   const project = useProjectPersistence({
     projectName, aspect, clips, texts, captions, markers, inPoint, outPoint, trackSettings,
@@ -205,7 +206,8 @@ export default function App() {
       <main className={`workspace${collapsedPanels.media ? ' media-collapsed' : ''}${collapsedPanels.inspector ? ' inspector-collapsed' : ''}`}>
         {!collapsedPanels.media && <MediaPanel assets={assets} onImportFiles={media.handleImportFiles}
           onGenerateSampleVideo={media.handleGenerateSampleVideo} onGenerateSampleImage={media.handleGenerateSampleImage}
-          onAddToTimeline={actions.handleAddToTimeline} onDeleteAsset={media.handleDeleteAsset} generatingSample={media.generatingSample} />}
+          onAddToTimeline={actions.handleAddToTimeline} onDeleteAsset={media.handleDeleteAsset} generatingSample={media.generatingSample}
+          recordingVoiceover={actions.voiceoverRecording} onToggleVoiceover={() => void actions.handleToggleVoiceover()} />}
         <Stage ref={canvasRef} aspect={aspect} playing={playing} currentTime={currentTime} duration={duration}
           onTogglePlay={togglePlay} onSeekStart={() => seek(0)} hasContent={hasContent}
           selection={selection} clip={actions.selectedClip} text={actions.selectedText}
@@ -213,7 +215,11 @@ export default function App() {
         {!collapsedPanels.inspector && <Inspector selection={selection} clip={actions.selectedClip} text={actions.selectedText}
           canSplit={actions.canSplit} showHints={loadSettings().showInterfaceHints} onChangeClip={actions.patchClip}
           onSpeedChange={actions.handleSpeedChange} currentTime={currentTime} onChangeText={actions.patchText}
-          onDeleteSelection={actions.handleDeleteSelection} onSplit={actions.handleSplit} />}
+          onDeleteSelection={actions.handleDeleteSelection} onSplit={actions.handleSplit}
+          onRemoveSilence={(id, db, gap) => void actions.handleRemoveSilence(id, db, gap)}
+          onNormalizeAudio={(id) => void actions.handleNormalizeAudio(id)} onAutoDuck={(id) => void actions.handleAutoDuck(id)}
+          captionPreset={captions[0]?.preset ?? 'plain'}
+          onCaptionPreset={(preset) => setCaptions((prev) => prev.map((c) => ({ ...c, preset })))} />}
       </main>
       {!collapsedPanels.timeline && <Timeline
         clips={clips}

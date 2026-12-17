@@ -46,6 +46,8 @@ interface Props {
   onGenerateSampleImage: () => void;
   onAddToTimeline: (assetId: string) => void;
   generatingSample: boolean;
+  recordingVoiceover: boolean;
+  onToggleVoiceover: () => void;
 }
 
 export default function MediaPanel({
@@ -56,6 +58,8 @@ export default function MediaPanel({
   onAddToTimeline,
   onDeleteAsset,
   generatingSample,
+  recordingVoiceover,
+  onToggleVoiceover,
 }: Props) {
   const [width, setWidth] = useState(readStoredWidth);
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
@@ -96,6 +100,13 @@ export default function MediaPanel({
           <button className="btn ghost small" style={{ flex: 1 }} onClick={onGenerateSampleImage} disabled={generatingSample}>
             <ImagePlusIcon size={15} />
             Sample image
+          </button>
+        </div>
+
+        <div className="sample-row">
+          <button className={`btn small ${recordingVoiceover ? 'danger' : 'ghost'}`} style={{ flex: 1 }} onClick={onToggleVoiceover} aria-pressed={recordingVoiceover}>
+            <MusicIcon size={15} />
+            {recordingVoiceover ? 'Stop recording' : 'Record voiceover'}
           </button>
         </div>
 

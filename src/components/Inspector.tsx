@@ -1,6 +1,7 @@
-import type { Clip, Selection, TextOverlay } from '../types';
+import type { CaptionPreset, Clip, Selection, TextOverlay } from '../types';
 import { InfoIcon, ScissorsIcon, TrashIcon } from '../icons';
 import { DEFAULT_FILTER } from '../types';
+import { CAPTION_PRESETS } from '../lib/captions';
 import { useEffect, useId, useRef, useState } from 'react';
 import { clamp } from '../util';
 
@@ -36,6 +37,11 @@ interface Props {
   onChangeText: (id: string, patch: Partial<TextOverlay>) => void;
   onDeleteSelection: () => void;
   onSplit: () => void;
+  onRemoveSilence: (clipId: string, thresholdDb: number, minGapSeconds: number) => void;
+  onNormalizeAudio: (clipId: string) => void;
+  onAutoDuck: (clipId: string) => void;
+  captionPreset: CaptionPreset;
+  onCaptionPreset: (preset: CaptionPreset) => void;
 }
 
 const num = (v: string, fallback: number): number => {
@@ -55,8 +61,15 @@ export default function Inspector({
   onChangeText,
   onDeleteSelection,
   onSplit,
+  onRemoveSilence,
+  onNormalizeAudio,
+  onAutoDuck,
+  captionPreset,
+  onCaptionPreset,
 }: Props) {
   const [activeTab, setActiveTab] = useState<'transform' | 'audio' | 'color' | 'transitions' | 'keyframes' | 'captions'>('transform');
+  const [silenceDb, setSilenceDb] = useState(-40);
+  const [silenceGap, setSilenceGap] = useState(0.5);
   const [width, setWidth] = useState(readStoredWidth);
   const fieldId = useId();
   const fid = (name: string) => `${fieldId}-${name}`;
@@ -137,6 +150,34 @@ export default function Inspector({
                 Mute this clip
               </label>
             </div>
+
+            <div className="field-group-title">Audio tools</div>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor={fid('silence-db')}>Silence threshold (dB)</label>
+                <input id={fid('silence-db')} type="number" min={-80} max={0} step={1} value={silenceDb} style={{ fontVariantNumeric: 'tabular-nums' }}
+                  onChange={(e) => setSilenceDb(num(e.target.value, silenceDb))} />
+              </div>
+              <div className="field">
+                <label htmlFor={fid('silence-gap')}>Min gap (s)</label>
+                <input id={fid('silence-gap')} type="number" min={0.1} max={5} step={0.1} value={silenceGap} style={{ fontVariantNumeric: 'tabular-nums' }}
+                  onChange={(e) => setSilenceGap(Math.max(0.05, num(e.target.value, silenceGap)))} />
+              </div>
+            </div>
+            <div className="field-row">
+              <button className="btn ghost small" type="button" onClick={() => onRemoveSilence(clip.id, silenceDb, silenceGap)}>
+                Remove silence
+              </button>
+              <button className="btn ghost small" type="button" onClick={() => onNormalizeAudio(clip.id)}>
+                Normalize audio
+              </button>
+            </div>
+            <div className="field-row">
+              <button className="btn ghost small" type="button" onClick={() => onAutoDuck(clip.id)}>
+                Auto-duck music
+              </button>
+            </div>
+
             <div className="field">
               <label htmlFor={fid('clip-fit')}>Frame fit</label>
               <select id={fid('clip-fit')} value={clip.fit} onChange={(e) => onChangeClip(clip.id, { fit: e.target.value as Clip['fit'] })}>
@@ -487,6 +528,14 @@ export default function Inspector({
                 <option value="glitch">Glitch</option>
                 <option value="neon-flicker">Neon flicker</option>
                 <option value="word-reveal">Word reveal</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor={fid('caption-preset')}>Caption style (applies to all captions)</label>
+              <select id={fid('caption-preset')} value={captionPreset} onChange={(e) => onCaptionPreset(e.target.value as CaptionPreset)}>
+                {Object.values(CAPTION_PRESETS).map((preset) => (
+                  <option key={preset.id} value={preset.id}>{preset.label}</option>
+                ))}
               </select>
             </div>
             <div className="field">
