@@ -1,46 +1,174 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Dispatch, RefObject, SetStateAction } from 'react';
+import type { Caption } from '../types';
+import type { EditorSnapshot, MediaElements } from '../lib/editorSession';
+import type { RenderFrameOptions } from '../lib/frameRenderer';
+import { renderFrame } from '../lib/frameRenderer';
+import { clamp } from '../util';
 
 interface Options {
-  duration: number;
-  onFrame: (time: number, playing: boolean) => void;
+  canvasRef: RefObject<HTMLCanvasElement | null>;
+  mediaEls: RefObject<MediaElements>;
+  stateRef: RefObject<EditorSnapshot>;
+  currentTimeRef: RefObject<number>;
+  playingRef: RefObject<boolean>;
+  exportRecorderRef: RefObject<MediaRecorder | null>;
+  exportDestRef: RefObject<MediaStreamAudioDestinationNode | null>;
+  setExportProgress: Dispatch<SetStateAction<number | null>>;
+  captions: Caption[];
+  applyGains: (t: number) => void;
+  ensureAudioGraph: () => AudioContext;
+  syncAudioGraph: () => void;
+  showToast: (message: string) => void;
 }
 
-export function usePlayback({ duration, onFrame }: Options) {
+/**
+ * Transport: playhead state, the requestAnimationFrame loop, and keeping the
+ * backing media elements in sync with the timeline while playing.
+ */
+export function usePlayback({
+  canvasRef, mediaEls, stateRef, currentTimeRef, playingRef,
+  exportRecorderRef, exportDestRef, setExportProgress, captions,
+  applyGains, ensureAudioGraph, syncAudioGraph, showToast,
+}: Options) {
   const [currentTime, setCurrentTime] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const frameRef = useRef(0);
-  const startRef = useRef(0);
-  const offsetRef = useRef(0);
+  const rafRef = useRef(0);
+  const startStampRef = useRef(0);
+  const startOffsetRef = useRef(0);
+  const lastUiTimeRef = useRef(-1);
 
-  const stop = useCallback(() => {
-    cancelAnimationFrame(frameRef.current);
+  /** Marshals the renderer options; the caller still owns the canvas choice. */
+  const frameOptions = useCallback((canvas: HTMLCanvasElement, t: number): RenderFrameOptions => ({
+    canvas,
+    t,
+    mediaEls: mediaEls.current,
+    state: {
+      clips: stateRef.current.clips,
+      texts: stateRef.current.texts,
+      captions,
+      assets: stateRef.current.assets,
+      trackSettings: stateRef.current.trackSettings,
+    },
+  }), [captions, mediaEls, stateRef]);
+
+  const syncPlayback = useCallback((t: number, isPlaying: boolean) => {
+    for (const clip of stateRef.current.clips) {
+      const asset = stateRef.current.assets.find((a) => a.id === clip.assetId);
+      if (!asset || asset.kind === 'image') continue;
+      const el = mediaEls.current.get(clip.assetId);
+      if (!el || el instanceof HTMLImageElement) continue;
+
+      const active = t >= clip.start && t < clip.start + clip.duration;
+      const target = clip.trimStart + (t - clip.start) * clip.speed;
+      // never seek past the source media (speed may have been changed mid-trim)
+      const maxTarget = Math.max(0, asset.duration - 0.05);
+      const clampedTarget = Math.min(target, maxTarget);
+      if (active) {
+        if (Math.abs(el.currentTime - clampedTarget) > 0.35) el.currentTime = clampedTarget;
+        if (isPlaying) { if (el.paused) void el.play().catch(() => undefined); }
+        else if (!el.paused) el.pause();
+      } else if (!el.paused) {
+        el.pause();
+      }
+    }
+  }, [mediaEls, stateRef]);
+
+  const drawAndSync = useCallback((t: number, isPlaying: boolean) => {
+    if (canvasRef.current) renderFrame(frameOptions(canvasRef.current, t));
+    syncPlayback(t, isPlaying);
+    applyGains(t);
+  }, [canvasRef, frameOptions, syncPlayback, applyGains]);
+
+  const finishPlayback = useCallback(() => {
+    cancelAnimationFrame(rafRef.current);
+    playingRef.current = false;
     setPlaying(false);
-  }, []);
+    drawAndSync(stateRef.current.duration, false);
+    const recorder = exportRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
+  }, [drawAndSync, playingRef, exportRecorderRef, stateRef]);
 
-  const tick = useCallback(function tickFrame() {
-    const time = Math.min(offsetRef.current + (performance.now() - startRef.current) / 1000, duration);
-    setCurrentTime(time);
-    onFrame(time, true);
-    if (time >= duration) { stop(); return; }
-    frameRef.current = requestAnimationFrame(tickFrame);
-  }, [duration, onFrame, stop]);
+  const tick = useCallback(function tick() {
+    if (!canvasRef.current) { finishPlayback(); return; } // editor unmounted mid-export
+    const dur = stateRef.current.duration;
+    const elapsed = (performance.now() - startStampRef.current) / 1000;
+    const t = Math.min(startOffsetRef.current + elapsed, dur);
+    currentTimeRef.current = t;
+    if (t >= dur || t - lastUiTimeRef.current >= 0.1) {
+      lastUiTimeRef.current = t;
+      setCurrentTime(t);
+    }
+    drawAndSync(t, true);
+    if (exportDestRef.current && dur > 0) {
+      setExportProgress((prev) => {
+        const next = t / dur;
+        return prev === null ? prev : Math.max(prev, next);
+      });
+    }
+    if (t >= dur) {
+      finishPlayback();
+      return;
+    }
+    rafRef.current = requestAnimationFrame(tick);
+  }, [canvasRef, stateRef, currentTimeRef, drawAndSync, exportDestRef, setExportProgress, finishPlayback]);
+
+  const seek = useCallback((t: number) => {
+    const clamped = clamp(t, 0, stateRef.current.duration);
+    currentTimeRef.current = clamped;
+    setCurrentTime(clamped);
+    if (playingRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      startOffsetRef.current = clamped;
+      startStampRef.current = performance.now();
+      rafRef.current = requestAnimationFrame(tick);
+    } else {
+      drawAndSync(clamped, false);
+    }
+  }, [stateRef, currentTimeRef, playingRef, tick, drawAndSync]);
 
   const play = useCallback(() => {
-    if (duration <= 0) return;
-    offsetRef.current = currentTime >= duration ? 0 : currentTime;
-    startRef.current = performance.now();
+    if (stateRef.current.duration <= 0) {
+      showToast('Add something to the timeline first.');
+      return;
+    }
+    ensureAudioGraph();
+    syncAudioGraph();
+    if (currentTimeRef.current >= stateRef.current.duration - 0.01) currentTimeRef.current = 0;
+    startOffsetRef.current = currentTimeRef.current;
+    startStampRef.current = performance.now();
+    playingRef.current = true;
     setPlaying(true);
-    cancelAnimationFrame(frameRef.current);
-    frameRef.current = requestAnimationFrame(tick);
-  }, [currentTime, duration, tick]);
+    cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(tick);
+  }, [stateRef, currentTimeRef, playingRef, ensureAudioGraph, syncAudioGraph, showToast, tick]);
 
-  const seek = useCallback((time: number) => {
-    const next = Math.max(0, Math.min(duration, time));
-    offsetRef.current = next;
-    setCurrentTime(next);
-    onFrame(next, playing);
-  }, [duration, onFrame, playing]);
+  const pause = useCallback(() => {
+    cancelAnimationFrame(rafRef.current);
+    playingRef.current = false;
+    setPlaying(false);
+    drawAndSync(currentTimeRef.current, false);
+    const recorder = exportRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
+  }, [currentTimeRef, playingRef, exportRecorderRef, drawAndSync]);
 
-  useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
-  return { currentTime, playing, play, pause: stop, seek };
+  const togglePlay = useCallback(() => {
+    if (playingRef.current) pause();
+    else play();
+  }, [playingRef, pause, play]);
+
+  /** Cancel the loop without redrawing (export/share/reset paths). */
+  const cancel = useCallback(() => {
+    cancelAnimationFrame(rafRef.current);
+    playingRef.current = false;
+  }, [playingRef]);
+
+  const stop = useCallback(() => {
+    cancel();
+    setPlaying(false);
+  }, [cancel]);
+
+  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
+
+  return { currentTime, playing, setCurrentTime, seek, play, pause, togglePlay, stop, cancel, drawAndSync, frameOptions };
 }
