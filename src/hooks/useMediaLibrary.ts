@@ -5,6 +5,12 @@ import type { AppMode, EditorSnapshot, MediaElements, Updater } from '../lib/edi
 import { captureAssetThumb, createMediaElement, generateSampleImage, generateSampleVideo, probeAsset, revokeAssetUrl } from '../media';
 import { uid } from '../util';
 
+/** One AudioContext for waveform decoding: browsers cap ~6 live contexts and
+ *  the decode effect re-runs on every waveform update. */
+let waveformCtx: AudioContext | null = null;
+const getWaveformCtx = (): AudioContext =>
+  (waveformCtx ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)());
+
 interface Options {
   assets: MediaAsset[];
   stateRef: RefObject<EditorSnapshot>;
@@ -48,7 +54,7 @@ export function useMediaLibrary({
     const audioAssets = assets.filter((a) => a.kind === 'audio' || a.kind === 'video');
     if (audioAssets.length === 0) return;
     let cancelled = false;
-    const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+    const ctx = getWaveformCtx();
     (async () => {
       for (const asset of audioAssets) {
         if (waveforms[asset.id]) continue;
@@ -75,7 +81,6 @@ export function useMediaLibrary({
           // ignore decode errors
         }
       }
-      await ctx.close();
     })();
     return () => { cancelled = true; };
   }, [assets, waveforms]);
@@ -109,6 +114,11 @@ export function useMediaLibrary({
       return sel;
     });
     setWaveforms((prev) => {
+      const next = { ...prev };
+      delete next[assetId];
+      return next;
+    });
+    setThumbs((prev) => {
       const next = { ...prev };
       delete next[assetId];
       return next;

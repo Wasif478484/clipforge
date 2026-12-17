@@ -318,6 +318,15 @@ export default function Timeline({
         className={`clip kind-${kind}${selected ? ' selected' : ''}`}
         style={{ left: clip.start * pxPerSec, width: clipWidth }}
         title={`${clip.name} · ${clip.duration.toFixed(2)}s`}
+        tabIndex={0}
+        role="option"
+        aria-selected={selected}
+        aria-label={`${clip.name} clip, ${clip.duration.toFixed(2)} seconds`}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+          e.preventDefault();
+          onSelect({ type: 'clip', id: clip.id }, e.shiftKey);
+        }}
         onPointerDown={(e) => {
           onSelect({ type: 'clip', id: clip.id }, e.shiftKey);
           const mode = (e.target as HTMLElement).dataset.trim as 'left' | 'right' | undefined;
@@ -383,6 +392,15 @@ export default function Timeline({
         className={`clip kind-text${selected ? ' selected' : ''}`}
         style={{ left: text.start * pxPerSec, width: Math.max(24, text.duration * pxPerSec) }}
         title={`Text: ${text.text}`}
+        tabIndex={0}
+        role="option"
+        aria-selected={selected}
+        aria-label={`Text overlay: ${text.text}`}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+          e.preventDefault();
+          onSelect({ type: 'text', id: text.id });
+        }}
         onPointerDown={(e) => {
           onSelect({ type: 'text', id: text.id });
           const mode = (e.target as HTMLElement).dataset.trim as 'left' | 'right' | undefined;

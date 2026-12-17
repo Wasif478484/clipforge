@@ -271,32 +271,30 @@ export function useEditorActions({
 
   const handleDeleteSelection = useCallback(() => {
     const ids = new Set(selectedIds);
-    setSelection((sel) => {
-      if (sel?.type === 'clip') ids.add(sel.id);
-      if (ids.size > 0) {
-        const removed = stateRef.current.clips.filter((clip) => ids.has(clip.id) && !trackSettings[clip.trackId]?.locked);
-        setClips((prev) => prev.filter((c) => {
-          if (!ids.has(c.id) || trackSettings[c.trackId]?.locked) return true;
-          disconnectClipGain(c.id);
-          return false;
-        }).map((clip) => {
-          if (!rippleEnabled) return clip;
-          const shift = removed
-            .filter((item) => item.trackId === clip.trackId && item.start < clip.start)
-            .reduce((total, item) => total + item.duration, 0);
-          return shift > 0 ? { ...clip, start: Math.max(0, clip.start - shift) } : clip;
-        }));
-        if (sel?.type === 'text') setTexts((prev) => prev.filter((t) => t.id !== sel.id));
-        return null;
-      }
-      if (sel?.type === 'text') {
-        setTexts((prev) => prev.filter((t) => t.id !== sel.id));
-        return null;
-      }
-      return null;
-    });
+    if (selection?.type === 'clip') ids.add(selection.id);
+    // Setters run outside each other's updaters so StrictMode's double-invoke
+    // can't remove twice or shift ripples twice.
+    const removed = stateRef.current.clips.filter((clip) => ids.has(clip.id) && !trackSettings[clip.trackId]?.locked);
+    if (removed.length > 0 || ids.size > 0) {
+      setClips((prev) => prev.filter((c) => {
+        if (!ids.has(c.id) || trackSettings[c.trackId]?.locked) return true;
+        disconnectClipGain(c.id);
+        return false;
+      }).map((clip) => {
+        if (!rippleEnabled) return clip;
+        const shift = removed
+          .filter((item) => item.trackId === clip.trackId && item.start < clip.start)
+          .reduce((total, item) => total + item.duration, 0);
+        return shift > 0 ? { ...clip, start: Math.max(0, clip.start - shift) } : clip;
+      }));
+    }
+    if (selection?.type === 'text') {
+      const textId = selection.id;
+      setTexts((prev) => prev.filter((t) => t.id !== textId));
+    }
+    setSelection(null);
     setSelectedIds([]);
-  }, [selectedIds, rippleEnabled, trackSettings, stateRef, disconnectClipGain, setSelection, setClips, setTexts]);
+  }, [selectedIds, selection, rippleEnabled, trackSettings, stateRef, disconnectClipGain, setSelection, setClips, setTexts]);
 
   const handleSelect = useCallback((sel: Selection, shiftKey?: boolean) => {
     setSelection(sel);
@@ -352,19 +350,31 @@ export function useEditorActions({
     setClips((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   }, [setClips]);
 
-  /** Speed change: recompute timeline duration so the same source segment plays. */
+  /** Speed change: keep the source span, and ripple later clips right when
+   *  slowing down would overlap them on the same track. */
   const handleSpeedChange = useCallback((clipId: string, speed: number) => {
-    setClips((prev) => prev.map((c) => {
-      if (c.id !== clipId) return c;
-      const asset = stateRef.current.assets.find((a) => a.id === c.assetId);
-      const srcSpan = Math.max(0.1, c.duration * c.speed);
+    setClips((prev) => {
+      const target = prev.find((c) => c.id === clipId);
+      if (!target) return prev;
+      const asset = stateRef.current.assets.find((a) => a.id === target.assetId);
+      const srcSpan = Math.max(0.1, target.duration * target.speed);
       let dur = srcSpan / speed;
       if (asset && asset.kind !== 'image') {
-        const maxSrc = Math.max(0.1, asset.duration - c.trimStart);
+        const maxSrc = Math.max(0.1, asset.duration - target.trimStart);
         dur = Math.min(dur, maxSrc / speed);
       }
-      return { ...c, speed, duration: Math.max(0.1, dur) };
-    }));
+      const duration = Math.max(0.1, dur);
+      const delta = duration - target.duration;
+      const oldEnd = target.start + target.duration;
+      const blocking = delta > 0 && prev.some(
+        (c) => c.id !== clipId && c.trackId === target.trackId && c.start >= oldEnd - 0.001 && c.start < target.start + duration,
+      );
+      return prev.map((c) => {
+        if (c.id === clipId) return { ...c, speed, duration };
+        if (blocking && c.trackId === target.trackId && c.start >= oldEnd - 0.001) return { ...c, start: c.start + delta };
+        return c;
+      });
+    });
   }, [stateRef, setClips]);
 
   const patchText = useCallback((id: string, patch: Partial<TextOverlay>) => {
@@ -392,7 +402,13 @@ export function useEditorActions({
         duration: clip.duration - leftDuration,
         trimStart: clip.trimStart + leftDuration * clip.speed,
       };
-      const updated: Clip = { ...clip, duration: leftDuration };
+      const updated: Clip = {
+        ...clip,
+        duration: leftDuration,
+        // The left half now ends at the split point: its unused source tail
+        // grows by the source consumed by the right half.
+        trimEnd: clip.trimEnd + (clip.duration - leftDuration) * clip.speed,
+      };
       setSelection({ type: 'clip', id: rightClip.id });
       return prev.flatMap((c) => (c.id === clip.id ? [updated, rightClip] : [c]));
     });

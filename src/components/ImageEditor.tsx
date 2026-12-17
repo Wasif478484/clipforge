@@ -117,6 +117,11 @@ export default function ImageEditor({ initialImage, initialName, onClose, onExpo
     img.src = initialImage;
   }, [initialImage]);
 
+  // The editor owns the image URL it was opened with: revoke it on swap/unmount.
+  useEffect(() => () => {
+    if (initialImage.startsWith('blob:')) URL.revokeObjectURL(initialImage);
+  }, [initialImage]);
+
   // Render composite.
   const render = () => {
     const canvas = canvasRef.current;

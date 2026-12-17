@@ -1,7 +1,7 @@
 import type { Clip, Selection, TextOverlay } from '../types';
 import { InfoIcon, ScissorsIcon, TrashIcon } from '../icons';
 import { DEFAULT_FILTER } from '../types';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { clamp } from '../util';
 
 /* Persisted inspector width. The CSS var is set on <html> so .workspace picks it up. */
@@ -58,6 +58,8 @@ export default function Inspector({
 }: Props) {
   const [activeTab, setActiveTab] = useState<'transform' | 'audio' | 'color' | 'transitions' | 'keyframes' | 'captions'>('transform');
   const [width, setWidth] = useState(readStoredWidth);
+  const fieldId = useId();
+  const fid = (name: string) => `${fieldId}-${name}`;
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
   useEffect(() => {
     document.documentElement.style.setProperty(INSPECTOR_VAR, `${width}px`);
@@ -97,35 +99,35 @@ export default function Inspector({
         {selection && clip && (
           <>
             <div className="field">
-              <label>Clip</label>
-              <input type="text" value={clip.name} readOnly title={clip.name} />
+              <label htmlFor={fid('clip-name')}>Clip</label>
+              <input id={fid('clip-name')} type="text" value={clip.name} readOnly title={clip.name} />
             </div>
             <div className="field-row">
               <div className="field">
-                <label>Start (s)</label>
-                <input type="number" min={0} step={0.1} value={clip.start.toFixed(2)}
+                <label htmlFor={fid('clip-start')}>Start (s)</label>
+                <input id={fid('clip-start')} type="number" min={0} step={0.1} value={clip.start.toFixed(2)}
                   onChange={(e) => onChangeClip(clip.id, { start: Math.max(0, num(e.target.value, clip.start)) })} />
               </div>
               <div className="field">
-                <label>Length (s)</label>
-                <input type="number" min={0.1} step={0.1} value={clip.duration.toFixed(2)}
+                <label htmlFor={fid('clip-length')}>Length (s)</label>
+                <input id={fid('clip-length')} type="number" min={0.1} step={0.1} value={clip.duration.toFixed(2)}
                   onChange={(e) => onChangeClip(clip.id, { duration: Math.max(0.1, num(e.target.value, clip.duration)) })} />
               </div>
             </div>
             <div className="field">
-              <label>Volume — {Math.round(clip.volume * 100)}%</label>
-              <input type="range" min={0} max={1} step={0.01} value={clip.volume}
+              <label htmlFor={fid('clip-volume')}>Volume — {Math.round(clip.volume * 100)}%</label>
+              <input id={fid('clip-volume')} type="range" min={0} max={1} step={0.01} value={clip.volume}
                 onChange={(e) => onChangeClip(clip.id, { volume: Number(e.target.value) })} />
             </div>
             <div className="field-row">
               <div className="field">
-                <label>Fade in (s)</label>
-                <input type="number" min={0} max={clip.duration} step={0.1} value={clip.volumeFadeIn.toFixed(1)}
+                <label htmlFor={fid('clip-fade-in')}>Fade in (s)</label>
+                <input id={fid('clip-fade-in')} type="number" min={0} max={clip.duration} step={0.1} value={clip.volumeFadeIn.toFixed(1)}
                   onChange={(e) => onChangeClip(clip.id, { volumeFadeIn: Math.max(0, Number(e.target.value)) })} />
               </div>
               <div className="field">
-                <label>Fade out (s)</label>
-                <input type="number" min={0} max={clip.duration} step={0.1} value={clip.volumeFadeOut.toFixed(1)}
+                <label htmlFor={fid('clip-fade-out')}>Fade out (s)</label>
+                <input id={fid('clip-fade-out')} type="number" min={0} max={clip.duration} step={0.1} value={clip.volumeFadeOut.toFixed(1)}
                   onChange={(e) => onChangeClip(clip.id, { volumeFadeOut: Math.max(0, Number(e.target.value)) })} />
               </div>
             </div>
@@ -136,8 +138,8 @@ export default function Inspector({
               </label>
             </div>
             <div className="field">
-              <label>Frame fit</label>
-              <select value={clip.fit} onChange={(e) => onChangeClip(clip.id, { fit: e.target.value as Clip['fit'] })}>
+              <label htmlFor={fid('clip-fit')}>Frame fit</label>
+              <select id={fid('clip-fit')} value={clip.fit} onChange={(e) => onChangeClip(clip.id, { fit: e.target.value as Clip['fit'] })}>
                 <option value="cover">Fill frame (crop)</option>
                 <option value="contain">Fit inside (letterbox)</option>
               </select>
@@ -145,25 +147,25 @@ export default function Inspector({
 
             <div className="field-group-title">Transform (picture-in-picture)</div>
             <div className="field">
-              <label>Scale — {clip.transform.scale.toFixed(2)}×</label>
-              <input type="range" min={0.1} max={3} step={0.01} value={clip.transform.scale}
+              <label htmlFor={fid('clip-scale')}>Scale — {clip.transform.scale.toFixed(2)}×</label>
+              <input id={fid('clip-scale')} type="range" min={0.1} max={3} step={0.01} value={clip.transform.scale}
                 onChange={(e) => onChangeClip(clip.id, { transform: { ...clip.transform, scale: Number(e.target.value) } })} />
             </div>
             <div className="field-row">
               <div className="field">
-                <label>Horizontal — {Math.round(clip.transform.x * 100)}%</label>
-                <input type="range" min={-1} max={1} step={0.01} value={clip.transform.x}
+                <label htmlFor={fid('clip-x')}>Horizontal — {Math.round(clip.transform.x * 100)}%</label>
+                <input id={fid('clip-x')} type="range" min={-1} max={1} step={0.01} value={clip.transform.x}
                   onChange={(e) => onChangeClip(clip.id, { transform: { ...clip.transform, x: Number(e.target.value) } })} />
               </div>
               <div className="field">
-                <label>Vertical — {Math.round(clip.transform.y * 100)}%</label>
-                <input type="range" min={-1} max={1} step={0.01} value={clip.transform.y}
+                <label htmlFor={fid('clip-y')}>Vertical — {Math.round(clip.transform.y * 100)}%</label>
+                <input id={fid('clip-y')} type="range" min={-1} max={1} step={0.01} value={clip.transform.y}
                   onChange={(e) => onChangeClip(clip.id, { transform: { ...clip.transform, y: Number(e.target.value) } })} />
               </div>
             </div>
             <div className="field">
-              <label>Rotation — {clip.transform.rotation}°</label>
-              <input type="range" min={-180} max={180} step={1} value={clip.transform.rotation}
+              <label htmlFor={fid('clip-rotation')}>Rotation — {clip.transform.rotation}°</label>
+              <input id={fid('clip-rotation')} type="range" min={-180} max={180} step={1} value={clip.transform.rotation}
                 onChange={(e) => onChangeClip(clip.id, { transform: { ...clip.transform, rotation: Number(e.target.value) } })} />
             </div>
             <div className="field-row">
@@ -175,8 +177,8 @@ export default function Inspector({
                 </label>
               </div>
               <div className="field">
-                <label>Blend mode</label>
-                <select value={clip.blendMode} onChange={(e) => onChangeClip(clip.id, { blendMode: e.target.value as Clip['blendMode'] })}>
+                <label htmlFor={fid('clip-blend')}>Blend mode</label>
+                <select id={fid('clip-blend')} value={clip.blendMode} onChange={(e) => onChangeClip(clip.id, { blendMode: e.target.value as Clip['blendMode'] })}>
                   <option value="normal">Normal</option>
                   <option value="multiply">Multiply</option>
                   <option value="screen">Screen</option>
@@ -199,8 +201,8 @@ export default function Inspector({
             <div className="field-group-title">Mask</div>
             <div className="field-row">
               <div className="field">
-                <label>Shape</label>
-                <select value={clip.mask.type} onChange={(e) => onChangeClip(clip.id, { mask: { ...clip.mask, type: e.target.value as Clip['mask']['type'] } })}>
+                <label htmlFor={fid('mask-shape')}>Shape</label>
+                <select id={fid('mask-shape')} value={clip.mask.type} onChange={(e) => onChangeClip(clip.id, { mask: { ...clip.mask, type: e.target.value as Clip['mask']['type'] } })}>
                   <option value="none">None</option>
                   <option value="circle">Circle</option>
                   <option value="rect">Rectangle</option>
@@ -208,15 +210,15 @@ export default function Inspector({
                 </select>
               </div>
               <div className="field">
-                <label>Feather — {clip.mask.feather.toFixed(2)}</label>
-                <input type="range" min={0} max={1} step={0.01} value={clip.mask.feather}
+                <label htmlFor={fid('mask-feather')}>Feather — {clip.mask.feather.toFixed(2)}</label>
+                <input id={fid('mask-feather')} type="range" min={0} max={1} step={0.01} value={clip.mask.feather}
                   onChange={(e) => onChangeClip(clip.id, { mask: { ...clip.mask, feather: Number(e.target.value) } })} />
               </div>
             </div>
             {clip.mask.type === 'linear' && (
               <div className="field">
-                <label>Angle — {clip.mask.angle}°</label>
-                <input type="range" min={0} max={360} step={1} value={clip.mask.angle}
+                <label htmlFor={fid('mask-angle')}>Angle — {clip.mask.angle}°</label>
+                <input id={fid('mask-angle')} type="range" min={0} max={360} step={1} value={clip.mask.angle}
                   onChange={(e) => onChangeClip(clip.id, { mask: { ...clip.mask, angle: Number(e.target.value) } })} />
               </div>
             )}
@@ -242,9 +244,9 @@ export default function Inspector({
               <>
                 <div className="field-row">
                   <div className="field">
-                    <label>Key color</label>
+                    <label htmlFor={fid('chroma-color')}>Key color</label>
                     <div className="color-input">
-                      <input type="color" value={clip.chroma.color} onChange={(e) => onChangeClip(clip.id, { chroma: { ...clip.chroma, color: e.target.value } })} />
+                      <input id={fid('chroma-color')} type="color" value={clip.chroma.color} onChange={(e) => onChangeClip(clip.id, { chroma: { ...clip.chroma, color: e.target.value } })} />
                       <span style={{ fontSize: 12, color: 'var(--muted)' }}>{clip.chroma.color}</span>
                     </div>
                   </div>
@@ -257,21 +259,21 @@ export default function Inspector({
                   </div>
                 </div>
                 <div className="field">
-                  <label>Similarity — {clip.chroma.similarity.toFixed(2)}</label>
-                  <input type="range" min={0.02} max={0.8} step={0.01} value={clip.chroma.similarity}
+                  <label htmlFor={fid('chroma-similarity')}>Similarity — {clip.chroma.similarity.toFixed(2)}</label>
+                  <input id={fid('chroma-similarity')} type="range" min={0.02} max={0.8} step={0.01} value={clip.chroma.similarity}
                     onChange={(e) => onChangeClip(clip.id, { chroma: { ...clip.chroma, similarity: Number(e.target.value) } })} />
                 </div>
                 <div className="field">
-                  <label>Smoothness — {clip.chroma.smoothness.toFixed(2)}</label>
-                  <input type="range" min={0.02} max={0.6} step={0.01} value={clip.chroma.smoothness}
+                  <label htmlFor={fid('chroma-smoothness')}>Smoothness — {clip.chroma.smoothness.toFixed(2)}</label>
+                  <input id={fid('chroma-smoothness')} type="range" min={0.02} max={0.6} step={0.01} value={clip.chroma.smoothness}
                     onChange={(e) => onChangeClip(clip.id, { chroma: { ...clip.chroma, smoothness: Number(e.target.value) } })} />
                 </div>
                 <p className="muted-note">Chroma keying processes pixels on the CPU each frame — expect slower scrubbing on long clips.</p>
               </>
             )}
             <div className="field">
-              <label>Speed — {clip.speed.toFixed(2)}×</label>
-              <input type="range" min={0.25} max={4} step={0.25} value={clip.speed}
+              <label htmlFor={fid('clip-speed')}>Speed — {clip.speed.toFixed(2)}×</label>
+              <input id={fid('clip-speed')} type="range" min={0.25} max={4} step={0.25} value={clip.speed}
                 onChange={(e) => onSpeedChange(clip.id, Number(e.target.value))} />
               <span className="muted-note speed-note">
                 Timeline width {clip.duration.toFixed(2)}s · source span {(clip.duration * clip.speed).toFixed(2)}s at {clip.speed.toFixed(2)}×
@@ -280,8 +282,8 @@ export default function Inspector({
             <div className="field-group-title">Keyframes</div>
             <div className="field-row">
               <div className="field">
-                <label>Volume at playhead</label>
-                <input type="number" min={0} max={1} step={0.05}
+                <label htmlFor={fid('kf-volume')}>Volume at playhead</label>
+                <input id={fid('kf-volume')} type="number" min={0} max={1} step={0.05}
                   value={(clip.keyframes?.volume?.find((f) => Math.abs(f.t - (currentTime - clip.start)) < 0.02)?.value ?? clip.volume).toFixed(2)}
                   onChange={(e) => {
                     const t = Math.max(0, Math.min(clip.duration, currentTime - clip.start));
@@ -291,8 +293,8 @@ export default function Inspector({
                   }} />
               </div>
               <div className="field">
-                <label>Opacity at playhead</label>
-                <input type="number" min={0} max={1} step={0.05}
+                <label htmlFor={fid('kf-opacity')}>Opacity at playhead</label>
+                <input id={fid('kf-opacity')} type="number" min={0} max={1} step={0.05}
                   value={(clip.keyframes?.opacity?.find((f) => Math.abs(f.t - (currentTime - clip.start)) < 0.02)?.value ?? 1).toFixed(2)}
                   onChange={(e) => {
                     const t = Math.max(0, Math.min(clip.duration, currentTime - clip.start));
@@ -303,8 +305,8 @@ export default function Inspector({
               </div>
             </div>
             <div className="field">
-              <label>Scale at playhead — {(clip.keyframes?.scale?.find((f) => Math.abs(f.t - (currentTime - clip.start)) < 0.02)?.value ?? clip.transform.scale).toFixed(2)}×</label>
-              <input type="number" min={0.1} max={3} step={0.05}
+              <label htmlFor={fid('kf-scale')}>Scale at playhead — {(clip.keyframes?.scale?.find((f) => Math.abs(f.t - (currentTime - clip.start)) < 0.02)?.value ?? clip.transform.scale).toFixed(2)}×</label>
+              <input id={fid('kf-scale')} type="number" min={0.1} max={3} step={0.05}
                 value={(clip.keyframes?.scale?.find((f) => Math.abs(f.t - (currentTime - clip.start)) < 0.02)?.value ?? clip.transform.scale).toFixed(2)}
                 onChange={(e) => {
                   const t = Math.max(0, Math.min(clip.duration, currentTime - clip.start));
@@ -349,8 +351,9 @@ export default function Inspector({
               ['grayscale', 'Grayscale', 0, 1, 0.01],
             ].map(([key, label, min, max, step]) => (
               <div className="field" key={key as string}>
-                <label>{label as string} — {(clip.filter[key as keyof Clip['filter']] as number).toFixed(key === 'hue' || key === 'blur' ? 0 : 2)}</label>
+                <label htmlFor={fid(`filter-${key as string}`)}>{label as string} — {(clip.filter[key as keyof Clip['filter']] as number).toFixed(key === 'hue' || key === 'blur' ? 0 : 2)}</label>
                 <input
+                  id={fid(`filter-${key as string}`)}
                   type="range"
                   min={min as number}
                   max={max as number}
@@ -361,8 +364,9 @@ export default function Inspector({
               </div>
             ))}
             <div className="field">
-              <label>Color grade</label>
+              <label htmlFor={fid('color-grade')}>Color grade</label>
               <select
+                id={fid('color-grade')}
                 defaultValue="custom"
                 onChange={(e) => {
                   const value = e.currentTarget.value;
@@ -403,8 +407,8 @@ export default function Inspector({
             <div className="field-group-title">Transitions</div>
             <div className="field-row">
               <div className="field">
-                <label>Transition in</label>
-                <select value={clip.transitionIn} onChange={(e) => onChangeClip(clip.id, { transitionIn: e.target.value as Clip['transitionIn'] })}>
+                <label htmlFor={fid('transition-in')}>Transition in</label>
+                <select id={fid('transition-in')} value={clip.transitionIn} onChange={(e) => onChangeClip(clip.id, { transitionIn: e.target.value as Clip['transitionIn'] })}>
                   <option value="none">None</option>
                   <option value="fade">Fade</option>
                   <option value="crossfade">Crossfade</option>
@@ -416,8 +420,8 @@ export default function Inspector({
                 </select>
               </div>
               <div className="field">
-                <label>Transition out</label>
-                <select value={clip.transitionOut} onChange={(e) => onChangeClip(clip.id, { transitionOut: e.target.value as Clip['transitionOut'] })}>
+                <label htmlFor={fid('transition-out')}>Transition out</label>
+                <select id={fid('transition-out')} value={clip.transitionOut} onChange={(e) => onChangeClip(clip.id, { transitionOut: e.target.value as Clip['transitionOut'] })}>
                   <option value="none">None</option>
                   <option value="fade">Fade</option>
                 </select>
@@ -425,13 +429,13 @@ export default function Inspector({
             </div>
             <div className="field-row">
               <div className="field">
-                <label>Visual fade in (s)</label>
-                <input type="number" min={0} max={clip.duration} step={0.1} value={clip.fadeIn.toFixed(1)}
+                <label htmlFor={fid('fade-in')}>Visual fade in (s)</label>
+                <input id={fid('fade-in')} type="number" min={0} max={clip.duration} step={0.1} value={clip.fadeIn.toFixed(1)}
                   onChange={(e) => onChangeClip(clip.id, { fadeIn: Math.max(0, Math.min(clip.duration, Number(e.target.value))) })} />
               </div>
               <div className="field">
-                <label>Visual fade out (s)</label>
-                <input type="number" min={0} max={clip.duration} step={0.1} value={clip.fadeOut.toFixed(1)}
+                <label htmlFor={fid('fade-out')}>Visual fade out (s)</label>
+                <input id={fid('fade-out')} type="number" min={0} max={clip.duration} step={0.1} value={clip.fadeOut.toFixed(1)}
                   onChange={(e) => onChangeClip(clip.id, { fadeOut: Math.max(0, Math.min(clip.duration, Number(e.target.value))) })} />
               </div>
             </div>
@@ -452,26 +456,26 @@ export default function Inspector({
         {selection && text && (
           <>
             <div className="field">
-              <label>Text</label>
-              <textarea value={text.text} autoFocus onChange={(e) => onChangeText(text.id, { text: e.target.value })} />
+              <label htmlFor={fid('text-body')}>Text</label>
+              <textarea id={fid('text-body')} value={text.text} autoFocus onChange={(e) => onChangeText(text.id, { text: e.target.value })} />
             </div>
             <div className="field-row">
               <div className="field">
-                <label>Size</label>
-                <input type="number" min={12} max={240} step={2} value={text.size}
+                <label htmlFor={fid('text-size')}>Size</label>
+                <input id={fid('text-size')} type="number" min={12} max={240} step={2} value={text.size}
                   onChange={(e) => onChangeText(text.id, { size: Math.max(12, num(e.target.value, text.size)) })} />
               </div>
               <div className="field">
-                <label>Color</label>
+                <label htmlFor={fid('text-color')}>Color</label>
                 <div className="color-input">
-                  <input type="color" value={text.color} onChange={(e) => onChangeText(text.id, { color: e.target.value })} />
+                  <input id={fid('text-color')} type="color" value={text.color} onChange={(e) => onChangeText(text.id, { color: e.target.value })} />
                   <span style={{ fontSize: 12, color: 'var(--muted)' }}>{text.color}</span>
                 </div>
               </div>
             </div>
             <div className="field">
-              <label>Animation</label>
-              <select value={text.animation} onChange={(e) => onChangeText(text.id, { animation: e.target.value as TextOverlay['animation'] })}>
+              <label htmlFor={fid('text-animation')}>Animation</label>
+              <select id={fid('text-animation')} value={text.animation} onChange={(e) => onChangeText(text.id, { animation: e.target.value as TextOverlay['animation'] })}>
                 <option value="none">None</option>
                 <option value="fade">Fade in/out</option>
                 <option value="slide-up">Slide up</option>
@@ -486,22 +490,22 @@ export default function Inspector({
               </select>
             </div>
             <div className="field">
-              <label>Horizontal — {Math.round(text.x * 100)}%</label>
-              <input type="range" min={0} max={1} step={0.01} value={text.x} onChange={(e) => onChangeText(text.id, { x: Number(e.target.value) })} />
+              <label htmlFor={fid('text-x')}>Horizontal — {Math.round(text.x * 100)}%</label>
+              <input id={fid('text-x')} type="range" min={0} max={1} step={0.01} value={text.x} onChange={(e) => onChangeText(text.id, { x: Number(e.target.value) })} />
             </div>
             <div className="field">
-              <label>Vertical — {Math.round(text.y * 100)}%</label>
-              <input type="range" min={0} max={1} step={0.01} value={text.y} onChange={(e) => onChangeText(text.id, { y: Number(e.target.value) })} />
+              <label htmlFor={fid('text-y')}>Vertical — {Math.round(text.y * 100)}%</label>
+              <input id={fid('text-y')} type="range" min={0} max={1} step={0.01} value={text.y} onChange={(e) => onChangeText(text.id, { y: Number(e.target.value) })} />
             </div>
             <div className="field-row">
               <div className="field">
-                <label>Start (s)</label>
-                <input type="number" min={0} step={0.1} value={text.start.toFixed(2)}
+                <label htmlFor={fid('text-start')}>Start (s)</label>
+                <input id={fid('text-start')} type="number" min={0} step={0.1} value={text.start.toFixed(2)}
                   onChange={(e) => onChangeText(text.id, { start: Math.max(0, num(e.target.value, text.start)) })} />
               </div>
               <div className="field">
-                <label>Length (s)</label>
-                <input type="number" min={0.1} step={0.1} value={text.duration.toFixed(2)}
+                <label htmlFor={fid('text-length')}>Length (s)</label>
+                <input id={fid('text-length')} type="number" min={0.1} step={0.1} value={text.duration.toFixed(2)}
                   onChange={(e) => onChangeText(text.id, { duration: Math.max(0.1, num(e.target.value, text.duration)) })} />
               </div>
             </div>

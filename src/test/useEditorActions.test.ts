@@ -139,3 +139,37 @@ describe('useEditorActions deletion', () => {
     expect(disconnectClipGain).toHaveBeenCalledWith('c1');
   });
 });
+
+describe('useEditorActions Phase C.5 regressions', () => {
+  it('split grows the left half trimEnd so it cannot re-extend past the split', () => {
+    const { result } = renderActions({ clips: [clip({ start: 0, duration: 10, speed: 2, trimStart: 1, trimEnd: 3 })] });
+    act(() => {
+      result.current.currentTimeRef.current = 4;
+      result.current.actions.handleSplit();
+    });
+    const [left, right] = result.current.clips;
+    expect(left.duration).toBe(4);
+    expect(left.trimEnd).toBe(3 + 6 * 2); // right half's 12s of source is now the tail
+    expect(right.trimEnd).toBe(3);        // right half keeps the original tail
+    expect(right.trimStart).toBe(1 + 4 * 2);
+  });
+
+  it('ripples later clips when slowing down would overlap them', () => {
+    const { result } = renderActions({
+      clips: [clip({ id: 'c1', start: 0, duration: 10 }), clip({ id: 'c2', start: 10, duration: 5 })],
+      assets: [asset({ duration: 100 })],
+    });
+    act(() => result.current.actions.handleSpeedChange('c1', 0.5)); // 10s -> 20s
+    expect(result.current.clips.find((c) => c.id === 'c1')!.duration).toBe(20);
+    expect(result.current.clips.find((c) => c.id === 'c2')!.start).toBe(20);
+  });
+
+  it('leaves later clips alone when slowing down still fits the gap', () => {
+    const { result } = renderActions({
+      clips: [clip({ id: 'c1', start: 0, duration: 10 }), clip({ id: 'c2', start: 40, duration: 5 })],
+      assets: [asset({ duration: 100 })],
+    });
+    act(() => result.current.actions.handleSpeedChange('c1', 0.5));
+    expect(result.current.clips.find((c) => c.id === 'c2')!.start).toBe(40);
+  });
+});

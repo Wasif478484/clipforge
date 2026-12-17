@@ -240,14 +240,23 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
-      <AnimatePresence>
+      <AnimatePresence onExitComplete={() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>('.command-trigger')?.focus(); }}>
         {commandOpen && (
           <motion.div className="modal-backdrop" role="presentation" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setCommandOpen(false); }}>
-            <motion.section className="modal command-palette" role="dialog" aria-modal="true" aria-labelledby="command-title" initial={{ opacity: 0, scale: 0.96, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98, y: 6 }} transition={{ duration: 0.22, ease: [0.22, 0.8, 0.26, 1] }}>
+            <motion.section className="modal command-palette" role="dialog" aria-modal="true" aria-labelledby="command-title" initial={{ opacity: 0, scale: 0.96, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98, y: 6 }} transition={{ duration: 0.22, ease: [0.22, 0.8, 0.26, 1] }} onKeyDown={(event) => {
+              if (event.key === 'Escape') { setCommandOpen(false); return; }
+              if (event.key !== 'Tab') return;
+              const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter((el) => !el.hasAttribute('disabled') && el.tabIndex >= 0);
+              if (items.length === 0) return;
+              const first = items[0];
+              const last = items[items.length - 1];
+              if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+              else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+            }}>
             <h2 id="command-title">Command palette</h2>
             <p className="muted-note">Searchless quick actions for the editor.</p>
             <div className="command-list">
-              <button onClick={() => { actions.handleAddText(); setCommandOpen(false); }}>Add text <span>Text</span></button>
+              <button autoFocus onClick={() => { actions.handleAddText(); setCommandOpen(false); }}>Add text <span>Text</span></button>
               <button onClick={() => { actions.addMarker(); setCommandOpen(false); }}>Add marker <span>M</span></button>
               <button onClick={() => { actions.setInPointAtPlayhead(); setCommandOpen(false); }}>Set in point <span>I</span></button>
               <button onClick={() => { actions.setOutPointAtPlayhead(); setCommandOpen(false); }}>Set out point <span>O</span></button>

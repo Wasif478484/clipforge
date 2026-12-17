@@ -244,7 +244,8 @@ export function createHeroScene(canvas: HTMLCanvasElement): HeroSceneHandle | nu
   scene.environment = environmentTexture;
   scene.environmentIntensity = 0.35;
 
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let reducedMotion = motionQuery.matches;
 
   // ── Lighting ───────────────────────────────────────────────────────────────
   const hemisphere = new THREE.HemisphereLight(0x4a4a4a, 0x101010, 1.4);
@@ -547,6 +548,7 @@ export function createHeroScene(canvas: HTMLCanvasElement): HeroSceneHandle | nu
   };
 
   const onPointerMove = (event: PointerEvent) => {
+    if (reducedMotion) return;
     const rect = host.getBoundingClientRect();
     const inside =
       event.clientX >= rect.left && event.clientX <= rect.right &&
@@ -572,10 +574,26 @@ export function createHeroScene(canvas: HTMLCanvasElement): HeroSceneHandle | nu
     if (!userPaused) start();
   };
 
+  // Live OS setting: stop or resume the loop, scroll choreography and parallax.
+  const onMotionChange = (event: MediaQueryListEvent) => {
+    reducedMotion = event.matches;
+    if (reducedMotion) {
+      stop();
+      teardownScroll();
+      pointer.set(0, 0);
+      pointerSmooth.set(0, 0);
+      renderStatic();
+    } else {
+      setupScroll();
+      start();
+    }
+  };
+
   // ── Scroll choreography (landing only) ─────────────────────────────────────
   let scrollTrigger: ScrollTrigger | null = null;
   const landing = host.closest('main.landing') as HTMLElement | null;
-  if (!reducedMotion && landing) {
+  const setupScroll = () => {
+    if (scrollTrigger || reducedMotion || !landing) return;
     gsap.registerPlugin(ScrollTrigger);
     scrollTrigger = ScrollTrigger.create({
       trigger: landing,
@@ -585,7 +603,12 @@ export function createHeroScene(canvas: HTMLCanvasElement): HeroSceneHandle | nu
         progressTarget = self.progress;
       },
     });
-  }
+  };
+  const teardownScroll = () => {
+    scrollTrigger?.kill();
+    scrollTrigger = null;
+  };
+  setupScroll();
 
   // ── Observers & listeners ──────────────────────────────────────────────────
   const resizeObserver =
@@ -607,6 +630,7 @@ export function createHeroScene(canvas: HTMLCanvasElement): HeroSceneHandle | nu
   intersectionObserver?.observe(host);
 
   document.addEventListener('visibilitychange', onVisibilityChange);
+  motionQuery.addEventListener('change', onMotionChange);
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   canvas.addEventListener('webglcontextlost', onContextLost);
   canvas.addEventListener('webglcontextrestored', onContextRestored);
@@ -626,8 +650,8 @@ export function createHeroScene(canvas: HTMLCanvasElement): HeroSceneHandle | nu
     dispose: () => {
       destroyed = true;
       stop();
-      scrollTrigger?.kill();
-      scrollTrigger = null;
+      teardownScroll();
+      motionQuery.removeEventListener('change', onMotionChange);
       intersectionObserver?.disconnect();
       resizeObserver?.disconnect();
       window.removeEventListener('resize', onResize);
