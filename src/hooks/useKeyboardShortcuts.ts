@@ -35,8 +35,11 @@ export function useKeyboardShortcuts({
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const typing = target?.closest('input, textarea, select, [contenteditable="true"]');
-      if (typing) return;
+      if (typing || e.repeat) return;
+      // Space activates focused buttons/links; don't steal it from them.
+      const interactive = target?.closest('button, a, [role="button"], [role="slider"], summary');
       if (e.code === 'Space') {
+        if (interactive) return;
         e.preventDefault();
         togglePlay();
       } else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {

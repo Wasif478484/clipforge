@@ -126,8 +126,14 @@ export default function App() {
     return () => { active = false; };
   }, []);
 
-  // Full teardown on unmount: object URLs (the hooks close audio/RAF/recorder).
-  useEffect(() => () => revokeAllAssetUrls(stateRef.current.assets), []);
+  // Full teardown on unmount: detached media elements would keep playing, and
+  // object URLs would leak (the hooks close audio/RAF/recorder).
+  useEffect(() => () => {
+    for (const el of mediaEls.current.values()) {
+      if (!(el instanceof HTMLImageElement)) el.pause();
+    }
+    revokeAllAssetUrls(stateRef.current.assets);
+  }, []);
 
   const assetKindById = useMemo(() => {
     const map: Record<string, MediaKind | undefined> = {};
@@ -201,7 +207,9 @@ export default function App() {
           onGenerateSampleVideo={media.handleGenerateSampleVideo} onGenerateSampleImage={media.handleGenerateSampleImage}
           onAddToTimeline={actions.handleAddToTimeline} onDeleteAsset={media.handleDeleteAsset} generatingSample={media.generatingSample} />}
         <Stage ref={canvasRef} aspect={aspect} playing={playing} currentTime={currentTime} duration={duration}
-          onTogglePlay={togglePlay} onSeekStart={() => seek(0)} hasContent={hasContent} />
+          onTogglePlay={togglePlay} onSeekStart={() => seek(0)} hasContent={hasContent}
+          selection={selection} clip={actions.selectedClip} text={actions.selectedText}
+          onChangeClip={actions.patchClip} onChangeText={actions.patchText} />
         {!collapsedPanels.inspector && <Inspector selection={selection} clip={actions.selectedClip} text={actions.selectedText}
           canSplit={actions.canSplit} showHints={loadSettings().showInterfaceHints} onChangeClip={actions.patchClip}
           onSpeedChange={actions.handleSpeedChange} currentTime={currentTime} onChangeText={actions.patchText}
