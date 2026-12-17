@@ -1,4 +1,89 @@
-import type { Caption } from '../types';
+import type { Caption, CaptionPreset } from '../types';
+
+/** Style tokens the frame renderer reads to draw a caption preset. */
+export interface CaptionPresetStyle {
+  /** Base glyph fill: theme text color or the accent. */
+  fill: 'text' | 'accent';
+  /** Background treatment behind the caption block. */
+  bg: 'box' | 'pill' | 'none';
+  /** Glyph outline; 'outline' is the thick sticker stroke. */
+  stroke: 'none' | 'outline';
+  weight: number;
+  uppercase: boolean;
+  /** Emphasis on the word being spoken: recolor, scale bounce, or none. */
+  accentWord: 'color' | 'bounce' | 'none';
+}
+
+export interface CaptionPresetMeta {
+  id: CaptionPreset;
+  label: string;
+  description: string;
+  style: CaptionPresetStyle;
+}
+
+export const CAPTION_PRESETS: Record<CaptionPreset, CaptionPresetMeta> = {
+  plain: {
+    id: 'plain',
+    label: 'Plain',
+    description: 'White text on a dark box.',
+    style: { fill: 'text', bg: 'box', stroke: 'none', weight: 700, uppercase: false, accentWord: 'none' },
+  },
+  highlight: {
+    id: 'highlight',
+    label: 'Highlight Word',
+    description: 'The word being spoken lights up in the accent color.',
+    style: { fill: 'text', bg: 'box', stroke: 'none', weight: 800, uppercase: false, accentWord: 'color' },
+  },
+  pop: {
+    id: 'pop',
+    label: 'Pop Bounce',
+    description: 'Each word pops in with a scale bounce.',
+    style: { fill: 'text', bg: 'box', stroke: 'none', weight: 800, uppercase: false, accentWord: 'bounce' },
+  },
+  pill: {
+    id: 'pill',
+    label: 'Dark Pill',
+    description: 'Rounded dark pill behind the text.',
+    style: { fill: 'text', bg: 'pill', stroke: 'none', weight: 700, uppercase: false, accentWord: 'none' },
+  },
+  outline: {
+    id: 'outline',
+    label: 'Bold Outline',
+    description: 'Thick sticker outline, no background.',
+    style: { fill: 'text', bg: 'none', stroke: 'outline', weight: 900, uppercase: true, accentWord: 'none' },
+  },
+};
+
+/** Split caption text into words; newlines are just separators. */
+export function captionWords(text: string): string[] {
+  return text.split(/\s+/).filter(Boolean);
+}
+
+/**
+ * Proportional time slice for word `index` of `count` across a caption's
+ * [start, start+duration]. Captions carry no per-word timestamps, so every
+ * word gets an equal share - a known limitation of the presets.
+ */
+export function wordTimeSlice(
+  index: number,
+  count: number,
+  start: number,
+  duration: number,
+): { start: number; end: number } {
+  if (count <= 0) return { start, end: start };
+  const safeIndex = Math.max(0, Math.min(count - 1, Math.floor(index)));
+  const slice = (Number.isFinite(duration) ? Math.max(0, duration) : 0) / count;
+  const sliceStart = start + safeIndex * slice;
+  return { start: sliceStart, end: sliceStart + slice };
+}
+
+/** Index of the word being "spoken" at `t`, clamped into [0, count-1]. */
+export function activeWordIndex(count: number, start: number, duration: number, t: number): number {
+  if (count <= 0) return 0;
+  if (!(duration > 0) || !Number.isFinite(t)) return 0;
+  const progress = (t - start) / duration;
+  return Math.max(0, Math.min(count - 1, Math.floor(progress * count)));
+}
 
 const timestamp = (value: string): number => {
   const match = value.trim().match(/^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})$/);

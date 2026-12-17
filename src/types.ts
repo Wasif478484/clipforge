@@ -145,11 +145,15 @@ export interface TimelineMarker {
   color?: string;
 }
 
+export type CaptionPreset = 'plain' | 'highlight' | 'pop' | 'pill' | 'outline';
+
 export interface Caption {
   id: string;
   text: string;
   start: number;
   duration: number;
+  /** Viral caption style; renderers treat it as 'plain' when absent. */
+  preset?: CaptionPreset;
 }
 
 export type Selection = { type: 'clip' | 'text'; id: string } | null;

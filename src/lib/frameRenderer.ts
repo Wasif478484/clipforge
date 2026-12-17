@@ -2,7 +2,8 @@
 // frame (clips, transitions, keyframes, chroma/mask, text + captions) onto
 // a canvas at time `t`. Shared state (filter cache, offscreen canvases) is
 // module-private. Extracted from App.tsx's drawFrame - behavior identical.
-import type { Caption, Clip, MediaAsset, TextOverlay, TrackSettingsMap } from '../types';
+import type { Caption, CaptionPreset, Clip, MediaAsset, TextOverlay, TrackSettingsMap } from '../types';
+import { CAPTION_PRESETS, activeWordIndex, captionWords, wordTimeSlice } from './captions';
 import { applyChromaKey, applyClipMask, getSharedCanvas, interpolateKeyframes } from './render';
 
 interface FrameState {
@@ -22,6 +23,16 @@ export interface RenderFrameOptions {
 
 // Reused per filter string - canvas `filter` parsing is expensive.
 const filterCache = new Map<string, string>();
+const FILTER_CACHE_LIMIT = 200;
+
+/** Bounded FIFO insert: the oldest entry is evicted at the limit. */
+export function cacheSetBounded(cache: Map<string, string>, key: string, value: string, limit: number): void {
+  if (!cache.has(key) && cache.size >= limit) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
 
 /** Composite the whole timeline onto `canvas` at time `t`.
  *  Pure with respect to the passed state: no zustand, no refs. */
@@ -40,7 +51,7 @@ export function renderFrame(opts: RenderFrameOptions): void {
       let filterValue = filterCache.get(filterKey);
       if (!filterValue) {
         filterValue = `brightness(${filter.brightness}) contrast(${filter.contrast}) saturate(${filter.saturation}) hue-rotate(${filter.hue}deg) blur(${filter.blur}px) sepia(${filter.sepia}) grayscale(${filter.grayscale})`;
-        filterCache.set(filterKey, filterValue);
+        cacheSetBounded(filterCache, filterKey, filterValue, FILTER_CACHE_LIMIT);
       }
       return filterValue;
     };
@@ -294,6 +305,11 @@ export function renderFrame(opts: RenderFrameOptions): void {
     }
     for (const caption of captions) {
       if (t < caption.start || t >= caption.start + caption.duration) continue;
+      const preset = caption.preset ?? 'plain';
+      if (preset !== 'plain') {
+        drawPresetCaption(ctx, caption, preset, t, W, H);
+        continue;
+      }
       const scale = H / 720;
       const lines = caption.text.split('\n');
       ctx.save();
@@ -309,4 +325,106 @@ export function renderFrame(opts: RenderFrameOptions): void {
       lines.forEach((line, index) => ctx.fillText(line, W / 2, H - boxHeight / 2 - 36 * scale + index * lineHeight));
       ctx.restore();
     }
+}
+
+/** Theme color from CSS vars, like the renderer's --canvas read. */
+function themeColor(name: string, fallback: string): string {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
+
+/** Rounded-rect path via arcTo so it works without ctx.roundRect. */
+function roundedRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+/** Scale bounce for the active word: 1.35 at the slice start, decaying to 1. */
+function popScale(caption: Caption, wordCount: number, index: number, t: number): number {
+  const slice = wordTimeSlice(index, wordCount, caption.start, caption.duration);
+  const span = slice.end - slice.start;
+  if (!(span > 0)) return 1;
+  const progress = Math.max(0, Math.min(1, (t - slice.start) / span));
+  return 1 + 0.35 * Math.max(0, 1 - progress * 2.5);
+}
+
+/**
+ * Preset caption rendering, word by word. Captions carry no per-word
+ * timestamps, so words share the caption's duration proportionally.
+ */
+function drawPresetCaption(
+  ctx: CanvasRenderingContext2D,
+  caption: Caption,
+  preset: CaptionPreset,
+  t: number,
+  W: number,
+  H: number,
+): void {
+  const style = CAPTION_PRESETS[preset].style;
+  const scale = H / 720;
+  const size = Math.max(18, 30 * scale);
+  const lineHeight = 38 * scale;
+  const text = style.uppercase ? caption.text.toUpperCase() : caption.text;
+  const lines = text.split('\n');
+  ctx.save();
+  ctx.font = `${style.weight} ${size}px Inter, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+
+  const boxWidth = Math.min(W * 0.88, Math.max(...lines.map((line) => ctx.measureText(line).width)) + 36 * scale);
+  const boxHeight = lines.length * lineHeight + 20 * scale;
+  const boxTop = H - boxHeight - 36 * scale;
+  if (style.bg === 'box') {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+    ctx.fillRect((W - boxWidth) / 2, boxTop, boxWidth, boxHeight);
+  } else if (style.bg === 'pill') {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+    roundedRectPath(ctx, (W - boxWidth) / 2, boxTop, boxWidth, boxHeight, boxHeight / 2);
+    ctx.fill();
+  }
+
+  const words = captionWords(text);
+  const active = activeWordIndex(words.length, caption.start, caption.duration, t);
+  const baseFill = style.fill === 'accent' ? themeColor('--accent', 'white') : 'white';
+  const accentFill = themeColor('--accent', 'white');
+  const spaceWidth = ctx.measureText(' ').width;
+
+  let wordIndex = 0;
+  lines.forEach((line, lineIndex) => {
+    const lineWords = line.split(/\s+/).filter(Boolean);
+    const widths = lineWords.map((word) => ctx.measureText(word).width);
+    const lineWidth = widths.reduce((sum, w) => sum + w, 0) + spaceWidth * Math.max(0, lineWords.length - 1);
+    const y = H - boxHeight / 2 - 36 * scale + lineIndex * lineHeight;
+    let x = W / 2 - lineWidth / 2;
+    lineWords.forEach((word, i) => {
+      const width = widths[i] ?? 0;
+      const cx = x + width / 2;
+      const isActive = wordIndex === active;
+      const bounce = isActive && style.accentWord === 'bounce' ? popScale(caption, words.length, wordIndex, t) : 1;
+      ctx.save();
+      if (bounce !== 1) {
+        ctx.translate(cx, y);
+        ctx.scale(bounce, bounce);
+        ctx.translate(-cx, -y);
+      }
+      ctx.fillStyle = isActive && style.accentWord === 'color' ? accentFill : baseFill;
+      if (style.stroke === 'outline') {
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.95)';
+        ctx.lineWidth = Math.max(2, size * 0.18);
+        ctx.strokeText(word, cx, y);
+      }
+      ctx.fillText(word, cx, y);
+      ctx.restore();
+      x += width + spaceWidth;
+      wordIndex += 1;
+    });
+  });
+  ctx.restore();
 }
