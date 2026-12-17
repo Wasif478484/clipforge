@@ -930,3 +930,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   .animate__animated { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Dashboard card entrance (replaces animate.css). */
+@keyframes fade-in-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+.fade-in-up { animation: fade-in-up 0.4s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .fade-in-up { animation: none; } }

@@ -7,7 +7,6 @@ import {
 } from '../lib/recent';
 import { loadSettings, resetSettings, saveSettings, type ClipForgeSettings } from '../lib/settings';
 import { VIDEO_TEMPLATES, type VideoTemplate } from '../lib/templates';
-import { animate, stagger } from 'animejs';
 import { cloudProjectsEnabled, deleteCloudProject, listCloudProjects, type CloudProject } from '../lib/cloudProjects';
 import ExportLoader from './ExportLoader';
 import {
@@ -150,14 +149,14 @@ export default function Dashboard({
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const motion = animate('.studio-reveal', {
-      opacity: [0, 1],
-      translateY: [18, 0],
-      delay: stagger(70),
-      duration: 650,
-      ease: 'out(3)',
-    });
-    return () => { motion.revert(); };
+    // Native WAAPI stagger (replaces anime.js) with full cleanup on unmount.
+    const animations = Array.from(document.querySelectorAll<HTMLElement>('.studio-reveal')).map((el, index) =>
+      el.animate(
+        [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 650, delay: index * 70, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' },
+      ),
+    );
+    return () => animations.forEach((animation) => animation.cancel());
   }, []);
 
   const filtered = query.trim()
@@ -262,7 +261,7 @@ export default function Dashboard({
             <h2 id="create-title" className="studio-section-title"><PlusIcon size={13} strokeWidth={2.2} /> Create</h2>
           </div>
           <div className="studio-create-grid">
-            <button className="studio-create-card warm animate__animated animate__faster animate__fadeInUp" style={{ animationDelay: '0ms' }} onClick={onNewVideo}>
+            <button className="studio-create-card warm fade-in-up" style={{ animationDelay: '0ms' }} onClick={onNewVideo}>
               <div className="studio-create-icon"><FilmIcon size={22} strokeWidth={1.5} /></div>
               <div className="studio-create-body">
                 <b>New video project</b>
@@ -270,7 +269,7 @@ export default function Dashboard({
               </div>
               <ChevronDownIcon className="studio-create-chev" size={16} strokeWidth={2} />
             </button>
-            <button className="studio-create-card cool animate__animated animate__faster animate__fadeInUp" style={{ animationDelay: '80ms' }} onClick={onNewImage}>
+            <button className="studio-create-card cool fade-in-up" style={{ animationDelay: '80ms' }} onClick={onNewImage}>
               <div className="studio-create-icon"><ImageIcon size={22} strokeWidth={1.5} /></div>
               <div className="studio-create-body">
                 <b>New image project</b>
@@ -278,7 +277,7 @@ export default function Dashboard({
               </div>
               <ChevronDownIcon className="studio-create-chev" size={16} strokeWidth={2} />
             </button>
-            <label className="studio-create-card neutral animate__animated animate__faster animate__fadeInUp" style={{ animationDelay: '160ms' }}>
+            <label className="studio-create-card neutral fade-in-up" style={{ animationDelay: '160ms' }}>
               <input type="file" accept="video/*,audio/*,image/*" multiple hidden
                 onChange={(e) => { if (e.target.files?.length) onImportVideo(e.target.files); e.target.value = ''; }} />
               <div className="studio-create-icon"><WandIcon size={22} strokeWidth={1.5} /></div>
@@ -288,7 +287,7 @@ export default function Dashboard({
               </div>
               <ChevronDownIcon className="studio-create-chev" size={16} strokeWidth={2} />
             </label>
-            <label className="studio-create-card neutral animate__animated animate__faster animate__fadeInUp" style={{ animationDelay: '240ms' }}>
+            <label className="studio-create-card neutral fade-in-up" style={{ animationDelay: '240ms' }}>
               <input type="file" accept="image/*" multiple hidden
                 onChange={(e) => { if (e.target.files?.length) onImportImage(e.target.files); e.target.value = ''; }} />
               <div className="studio-create-icon"><ImageIcon size={22} strokeWidth={1.5} /></div>
@@ -323,7 +322,7 @@ export default function Dashboard({
           ) : (
             <div className="studio-recent-grid">
               {filtered.map((r, index) => (
-                <div key={r.id} className="studio-recent-card animate__animated animate__faster animate__fadeInUp" style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}>
+                <div key={r.id} className="studio-recent-card fade-in-up" style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}>
                   {r.thumbnail
                     ? <img className="studio-recent-thumb" src={r.thumbnail} alt={r.name} />
                     : <div className="studio-recent-thumb studio-recent-blank" aria-hidden="true">{r.kind === 'video' ? <FilmIcon size={22} /> : <ImageIcon size={22} />}</div>}
@@ -368,7 +367,7 @@ export default function Dashboard({
             {cloudProjects !== null && cloudProjects.length > 0 && (
               <div className="studio-recent-grid">
                 {cloudProjects.map((project, index) => (
-                  <div key={project.id} className="studio-recent-card animate__animated animate__faster animate__fadeInUp" style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}>
+                  <div key={project.id} className="studio-recent-card fade-in-up" style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}>
                     {project.thumbnail
                       ? <img className="studio-recent-thumb" src={project.thumbnail} alt={project.name} />
                       : <div className="studio-recent-thumb studio-recent-blank" aria-hidden="true"><FilmIcon size={22} /></div>}
@@ -399,7 +398,7 @@ export default function Dashboard({
           </div>
           <div className="studio-template-grid">
             {VIDEO_TEMPLATES.map((t, index) => (
-              <button key={t.id} className="studio-template animate__animated animate__faster animate__fadeInUp" style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }} onClick={() => onApplyTemplate(t)}>
+              <button key={t.id} className="studio-template fade-in-up" style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }} onClick={() => onApplyTemplate(t)}>
                 <div className="studio-template-preview" data-accent={t.id}>
                   <div className="studio-template-letterbox" />
                   <span className="studio-template-kicker" style={{ color: t.scaffold.accent }}>{t.scaffold.kicker}</span>

@@ -1,5 +1,4 @@
 import { Suspense, lazy, useLayoutEffect, useEffect, useRef, useState } from 'react';
-import { animate, stagger } from 'animejs';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
@@ -32,22 +31,15 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
   const termRef = useRef<HTMLDivElement>(null);
   const [fxPaused, setFxPaused] = useState(false);
 
-  // Hero entrance — anime.js stagger (skipped for reduced-motion users).
+  // Hero entrance — GSAP stagger (skipped for reduced-motion users).
   useLayoutEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const targets = [
       '.hero h1', '.hero__lead', '.hero .btn-row', '.hero__proof', '.hero__art',
     ].map((selector) => document.querySelector<HTMLElement>(selector)).filter((el) => el !== null);
     if (targets.length === 0) return;
-    targets.forEach((el) => { el.style.opacity = '0'; });
-    const handle = animate(targets, {
-      opacity: [0, 1],
-      translateY: [20, 0],
-      duration: 720,
-      delay: stagger(90),
-      ease: 'out(3)',
-    });
-    return () => { handle?.pause?.(); targets.forEach((el) => { el.style.opacity = ''; }); };
+    const tween = gsap.from(targets, { opacity: 0, y: 20, duration: 0.72, stagger: 0.09, ease: 'power3.out' });
+    return () => { tween.kill(); };
   }, []);
 
   // Scroll reveals + closing-footer parallax — GSAP ScrollTrigger.
