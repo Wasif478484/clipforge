@@ -1,18 +1,23 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createHeroScene, type HeroSceneHandle } from './scene';
 
 export default function HeroScene({ paused = false }: { paused?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const handleRef = useRef<HeroSceneHandle | null>(null);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
 
   useEffect(() => {
     const el = canvasRef.current;
     if (!el) return undefined;
     const handle = createHeroScene(el);
+    if (!handle) {
+      setWebglUnavailable(true);
+      return undefined;
+    }
     handleRef.current = handle;
     return () => {
       handleRef.current = null;
-      handle?.dispose();
+      handle.dispose();
     };
   }, []);
 
@@ -23,5 +28,8 @@ export default function HeroScene({ paused = false }: { paused?: boolean }) {
     else handle.resume();
   }, [paused]);
 
-  return <canvas ref={canvasRef} className="layer" aria-hidden="true" />;
+  if (webglUnavailable) {
+    return <div className="layer hero-scene__fallback" aria-hidden="true" />;
+  }
+  return <canvas ref={canvasRef} className="layer hero-scene__canvas" aria-hidden="true" />;
 }

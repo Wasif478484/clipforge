@@ -217,6 +217,25 @@
 }
 .hero__pause:hover { border-color: var(--accent); color: var(--accent-hover); }
 
+/* ── 3D studio showcase (hero canvas) ─────────────────────────────────────
+   The WebGL stage is decorative; copy and CTAs live above it in .wrap.
+   A left-to-right canvas wash keeps the headline column readable. */
+.hero::after {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(90deg, var(--canvas) 0%, transparent 56%);
+}
+.hero .hero-scene__canvas { opacity: 0.92; }
+.hero-scene__fallback {
+  background:
+    radial-gradient(52% 44% at 66% 38%, rgba(62, 207, 142, 0.10), transparent 72%),
+    radial-gradient(44% 40% at 30% 76%, rgba(56, 56, 56, 0.55), transparent 76%),
+    repeating-linear-gradient(0deg, rgba(245, 245, 245, 0.035) 0 1px, transparent 1px 52px),
+    repeating-linear-gradient(90deg, rgba(245, 245, 245, 0.035) 0 1px, transparent 1px 52px);
+  -webkit-mask-image: radial-gradient(68% 62% at 58% 42%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(68% 62% at 58% 42%, #000 35%, transparent 100%);
+}
+.hero:has(.hero-scene__fallback) .hero__pause { display: none; }
+
 /* ── Editor section ─────────────────────────────────────────────────────── */
 .app-frame {
   border: 1px solid var(--hairline-strong); border-radius: var(--r-lg); overflow: hidden;
