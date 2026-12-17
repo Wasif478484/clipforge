@@ -141,7 +141,7 @@
 
 /* Window mock in the hero art */
 .d-win {
-  position: absolute; left: 56px; top: 56px; right: 0; bottom: -40px;
+  position: absolute; left: 56px; top: 56px; right: 0; bottom: 40px;
   max-width: 100%; margin: 0; box-sizing: border-box;
   background: var(--surface-1); border: 1px solid var(--hairline-strong);
   border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; z-index: 1;
@@ -326,7 +326,7 @@
   .landing .hero__text, .landing .hero__art { grid-column: 1 / -1; }
   .hero__art { grid-row: 2; height: clamp(240px, 34vh, 340px); margin-top: 20px; }
   .d-side { display: none; }
-  .d-win { left: 32px; top: 44px; right: 0; bottom: -30px; }
+  .d-win { left: 32px; top: 44px; right: 0; bottom: 24px; }
   .d-win__body { grid-template-columns: 1fr; }
   .hero__note { display: none; }
   .section { height: auto; min-height: 100svh; }
@@ -363,7 +363,7 @@
   .landing-nav__cta { max-width: 132px; overflow: hidden; text-overflow: ellipsis; }
   .hero { padding-top: 82px; }
   .hero__art { height: 250px; margin-inline: -4px; }
-  .d-win { left: 12px; top: 24px; right: 0; bottom: -18px; }
+  .d-win { left: 12px; top: 24px; right: 0; bottom: 12px; }
   .d-win__bar { height: 34px; padding-inline: 10px; }
   .d-win__name { font-size: 9px; }
   .d-main { min-width: 0; }

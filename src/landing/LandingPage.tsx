@@ -154,8 +154,8 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
                       </div>
                       <div className="d-lanes">
                         <div className="d-playhead" />
-                        <div className="d-lane"><span className="d-lane__id">V1</span><span className="d-clip d-clip--video" style={{ left: '17%', width: '24%' }}>intro.mp4</span><span className="d-clip d-clip--video" style={{ left: '47%', width: '18%' }}>broll-03.mp4</span></div>
-                        <div className="d-lane"><span className="d-lane__id">T1</span><span className="d-clip d-clip--text" style={{ left: '24%', width: '17%' }}>Morning tea</span></div>
+                        <div className="d-lane"><span className="d-lane__id">V1</span><span className="d-clip d-clip--video" style={{ left: '17%', width: '24%' }}>intro.mp4</span><span className="d-clip d-clip--video" style={{ left: '47%', width: '30%' }}>broll-03.mp4</span></div>
+                        <div className="d-lane"><span className="d-lane__id">T1</span><span className="d-clip d-clip--text" style={{ left: '24%', width: '26%' }}>Morning tea</span></div>
                         <div className="d-lane"><span className="d-lane__id">A1</span><span className="d-clip d-clip--audio" style={{ left: '13%', width: '52%' }}>music-bed.mp3</span></div>
                       </div>
                     </div>
