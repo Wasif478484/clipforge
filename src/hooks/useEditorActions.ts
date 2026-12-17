@@ -6,7 +6,7 @@ import type { AppMode, EditorSnapshot, Updater } from '../lib/editorSession';
 import type { VideoTemplate } from '../lib/templates';
 import { clamp, downloadBlob, uid } from '../util';
 import { parseCaptions, serializeCaptions } from '../lib/captions';
-import { whisperChunksToCaptions } from '../lib/transcribe';
+import { extractClipAudio, transcribeAudioToCaptions, type TranscriptionProgress } from '../lib/transcribe';
 
 interface Options {
   assets: MediaAsset[];
@@ -162,8 +162,8 @@ export function useEditorActions({
       const res = await fetch(asset.url);
       const buf = await res.arrayBuffer();
       const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-      const audioBuf = await ctx.decodeAudioData(buf);
-      void ctx.close();
+      // Close on both success and decode failure so the context never leaks.
+      const audioBuf = await ctx.decodeAudioData(buf).finally(() => { void ctx.close(); });
       const data = audioBuf.getChannelData(0);
       const rate = audioBuf.sampleRate;
       // Energy envelope: RMS per ~11.6ms hop.
@@ -214,7 +214,7 @@ export function useEditorActions({
   /**
    * Auto-captions: transcribe the first unmuted audio-capable clip in-browser
    * with Whisper (multilingual tiny, ~44 MB, one-time download to the Cache
-   * Storage — nothing ever leaves this machine).
+   * Storage — nothing ever leaves this machine). Escape cancels the run.
    */
   const handleAutoCaptions = useCallback(async () => {
     if (autoCaptioning) return;
@@ -231,32 +231,25 @@ export function useEditorActions({
       return;
     }
     setAutoCaptioning(true);
-    showToast('Transcribing locally — the first run downloads the Whisper model (~44 MB)…');
+    const controller = new AbortController();
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') controller.abort(); };
+    window.addEventListener('keydown', onKeyDown);
+    const last = { percent: -1 };
+    const report = (progress: TranscriptionProgress) => {
+      const percent = Math.round(progress.progress * 100);
+      if (percent === last.percent) return;
+      last.percent = percent;
+      if (progress.stage === 'model') {
+        showToast(`Loading the local Whisper model… ${percent}% (first run only, then cached) · Esc to cancel`);
+      } else if (progress.stage === 'transcribe') {
+        showToast(`Transcribing locally… ${percent}% · Esc to cancel`);
+      }
+    };
+    showToast('Extracting the clip audio… · Esc to cancel');
     try {
-      const res = await fetch(asset.url);
-      const raw = await res.arrayBuffer();
-      const decodeCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-      const audioBuf = await decodeCtx.decodeAudioData(raw);
-      void decodeCtx.close();
-      // Whisper expects 16 kHz mono.
-      const resample = new OfflineAudioContext(1, Math.ceil(audioBuf.duration * 16000), 16000);
-      const source = resample.createBufferSource();
-      source.buffer = audioBuf;
-      source.connect(resample.destination);
-      source.start();
-      const mono16k = await resample.startRendering();
-      const samples = mono16k.getChannelData(0);
-
-      const { pipeline, env } = await import('@xenova/transformers');
-      env.allowLocalModels = false;
-      // Self-hosted ONNX runtime WASM (defaults to jsdelivr CDN, which our CSP forbids).
-      env.backends.onnx.wasm.wasmPaths = `${import.meta.env.BASE_URL}whisper/`;
-      const asr = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny');
-      const result = await asr(samples, { return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 }) as {
-        text: string;
-        chunks?: { text: string; timestamp: [number, number | null] }[];
-      };
-      const mapped = whisperChunksToCaptions(result.chunks ?? [], result.text, soundClip);
+      const samples = await extractClipAudio(asset.url, soundClip, controller.signal, report);
+      const mapped = await transcribeAudioToCaptions(samples, soundClip, controller.signal, report);
+      if (controller.signal.aborted) throw Object.assign(new Error('Transcription cancelled.'), { name: 'AbortError' });
       if (mapped.length === 0) {
         showToast('Whisper heard silence — no captions added.');
         return;
@@ -264,9 +257,14 @@ export function useEditorActions({
       setCaptions((prev) => [...prev, ...mapped]);
       showToast(`${mapped.length} caption${mapped.length === 1 ? '' : 's'} added from ${soundClip.name}.`);
     } catch (err) {
+      if (controller.signal.aborted) {
+        showToast('Caption generation cancelled.');
+        return;
+      }
       console.error(err);
       showToast('Transcription failed — the audio could not be decoded or the model download was blocked.');
     } finally {
+      window.removeEventListener('keydown', onKeyDown);
       setAutoCaptioning(false);
     }
   }, [autoCaptioning, stateRef, showToast, setCaptions]);

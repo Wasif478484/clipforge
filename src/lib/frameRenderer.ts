@@ -54,6 +54,12 @@ export function renderFrame(opts: RenderFrameOptions): void {
       const iw = el instanceof HTMLImageElement ? el.naturalWidth : el.videoWidth;
       const ih = el instanceof HTMLImageElement ? el.naturalHeight : el.videoHeight;
       if (!iw || !ih) return;
+      // Live playback only corrects drift; keep the element's rate in step
+      // with the clip so sped-up footage doesn't stutter between seeks.
+      if (el instanceof HTMLVideoElement) {
+        const rate = Math.max(0.25, Math.min(4, clip.speed || 1));
+        if (el.playbackRate !== rate) el.playbackRate = rate;
+      }
       const tr = clip.transform;
       const fitScale = clip.fit === 'cover' ? Math.max(W / iw, H / ih) : Math.min(W / iw, H / ih);
       const scale = fitScale * tr.scale * Math.max(0.01, interpolateKeyframes(clip.keyframes?.scale, elapsed, 1));
@@ -99,6 +105,7 @@ export function renderFrame(opts: RenderFrameOptions): void {
         .filter((c) => c.trackId === trackId && !state.trackSettings[c.trackId]?.hidden && t >= c.start && t < c.start + c.duration)
         .sort((a, b) => a.start - b.start);
       const drawn = new Set<string>();
+      const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
       for (const clip of active) {
         if (drawn.has(clip.id)) continue;
         const asset = assetList.find((a) => a.id === clip.assetId);
@@ -107,47 +114,53 @@ export function renderFrame(opts: RenderFrameOptions): void {
         if (!el || el instanceof HTMLAudioElement) continue;
         const pic = el as HTMLVideoElement | HTMLImageElement;
         const elapsed = t - clip.start;
-        // Visual fade durations from the clip fields; 0 keeps the legacy 0.35s auto fade.
+        const remaining = clip.start + clip.duration - t;
+        // Transition windows default to 0.35 s; a visual fade field overrides them.
         const inDur = clip.fadeIn > 0 ? clip.fadeIn : 0.35;
         const outDur = clip.fadeOut > 0 ? clip.fadeOut : 0.35;
-        // Crossfade: during the overlap window, dissolve the outgoing clip
-        // (same track, started earlier, still covering t) out while the
-        // incoming clip dissolves in.
-        if ((clip.transitionIn === 'crossfade' || clip.transitionIn === 'dissolve') && elapsed < inDur) {
-          const p = Math.max(0, elapsed / inDur);
-          const outgoing = active.find(
-            (c) => c.id !== clip.id && !drawn.has(c.id) && c.start < clip.start && c.start + c.duration > t,
-          );
+        const inP = clamp01(elapsed / inDur);
+        const outP = clamp01(remaining / outDur);
+        const outgoingClip = () => active.find(
+          (c) => c.id !== clip.id && !drawn.has(c.id) && c.start < clip.start && c.start + c.duration > t,
+        );
+        // The visual fade fields apply on their own; a bare 'fade' transition
+        // keeps the legacy 0.35 s fade.
+        const crossBlend = clip.transitionIn === 'crossfade' || clip.transitionIn === 'dissolve';
+        const fadeInAlpha = clip.fadeIn > 0
+          ? clamp01(elapsed / clip.fadeIn)
+          : clip.transitionIn !== 'none' && !crossBlend && elapsed < inDur ? inP : 1;
+        const fadeOutAlpha = clip.fadeOut > 0
+          ? clamp01(remaining / clip.fadeOut)
+          : clip.transitionOut === 'fade' && remaining < outDur ? outP : 1;
+        const keyOpacity = clamp01(interpolateKeyframes(clip.keyframes?.opacity, elapsed, 1));
+
+        // Crossfade / dissolve: blend the outgoing clip (same track, started
+        // earlier, still covering t) with the incoming one.
+        if (crossBlend && elapsed < inDur) {
+          const outgoing = outgoingClip();
           if (outgoing) {
             const oAsset = assetList.find((a) => a.id === outgoing.assetId);
             const oEl = oAsset ? (mediaEls.get(outgoing.assetId) as HTMLVideoElement | HTMLImageElement | undefined) : undefined;
             if (oEl) {
               drawn.add(outgoing.id);
               ctx.save();
-              ctx.globalAlpha = Math.max(0, 1 - p);
+              ctx.globalAlpha = Math.max(0, 1 - inP);
               drawRaw(outgoing, oEl, 0, t - outgoing.start);
               ctx.restore();
             }
           }
           drawn.add(clip.id);
           ctx.save();
-          ctx.globalAlpha = Math.max(0, Math.min(1, p));
+          ctx.globalAlpha = clamp01(inP * fadeOutAlpha);
           drawRaw(clip, pic, 0, elapsed);
           ctx.restore();
           continue;
         }
-        let alpha = 1;
-        alpha *= Math.max(0, Math.min(1, interpolateKeyframes(clip.keyframes?.opacity, elapsed, 1)));
-        if (clip.transitionIn === 'fade' || clip.transitionIn === 'slide' || clip.transitionIn === 'wipe-left' || clip.transitionIn === 'push-up' || clip.transitionIn === 'zoom-in') {
-          if (elapsed < inDur) alpha *= Math.max(0, elapsed / inDur);
-        }
-        if (clip.transitionOut === 'fade') {
-          if (clip.start + clip.duration - t < outDur) alpha *= Math.max(0, (clip.start + clip.duration - t) / outDur);
-        }
+
         let dx = 0;
         let transform: { type: 'wipe' | 'push' | 'zoom'; p: number } | null = null;
         if (clip.transitionIn !== 'none' && elapsed < inDur) {
-          const p = Math.max(0, elapsed / inDur);
+          const p = inP;
           if (clip.transitionIn === 'slide') {
             dx = (1 - p) * (W * 0.12);
           } else if (clip.transitionIn === 'wipe-left') {
@@ -160,20 +173,18 @@ export function renderFrame(opts: RenderFrameOptions): void {
         }
         drawn.add(clip.id);
         ctx.save();
-        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.globalAlpha = clamp01(keyOpacity * fadeInAlpha * fadeOutAlpha);
         if (transform) {
           if (transform.type === 'wipe') {
-            // wipe-left: reveal from the right edge leftwards while sliding slightly
-            const halfW = (W / 2) * transform.p;
+            // wipe-left: the incoming clip is revealed from the right edge leftwards.
+            const revealed = W * transform.p;
             ctx.beginPath();
-            ctx.rect(W / 2 - halfW, 0, halfW * 2, H);
+            ctx.rect(W - revealed, 0, revealed, H);
             ctx.clip();
             dx = (1 - transform.p) * (W * 0.08);
           } else if (transform.type === 'push') {
             // push-up: incoming slides from the bottom, outgoing pushed up off-frame
-            const outgoing = active.find(
-              (c) => c.id !== clip.id && !drawn.has(c.id) && c.start < clip.start && c.start + c.duration > t,
-            );
+            const outgoing = outgoingClip();
             if (outgoing) {
               const oAsset = assetList.find((a) => a.id === outgoing.assetId);
               const oEl = oAsset ? (mediaEls.get(outgoing.assetId) as HTMLVideoElement | HTMLImageElement | undefined) : undefined;
@@ -188,8 +199,8 @@ export function renderFrame(opts: RenderFrameOptions): void {
               }
             }
             ctx.save();
-            ctx.globalAlpha = Math.min(1, alpha + transform.p); // stay opaque while moving
-            ctx.globalAlpha = 1;
+            // Stay opaque while moving; only an explicit out-fade dims it.
+            ctx.globalAlpha = clamp01(keyOpacity * fadeOutAlpha);
             const rise = (1 - transform.p) * H * 0.6;
             ctx.translate(0, rise);
             drawRaw(clip, pic, 0, elapsed);

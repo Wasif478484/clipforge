@@ -40,6 +40,17 @@ export interface OfflineMp4Options {
 export async function exportTimelineMp4(opts: OfflineMp4Options): Promise<OfflineMp4Result> {
   if (typeof VideoEncoder === 'undefined') return { status: 'unsupported' };
 
+  const frameDur = 1 / opts.fps;
+  const totalFrames = Math.max(1, Math.ceil(opts.duration * opts.fps));
+  let encodedFrames = 0;
+  let lastProgress = 0;
+  const reportProgress = (value: number) => {
+    const next = Math.max(lastProgress, Math.min(1, value));
+    if (next === lastProgress) return;
+    lastProgress = next;
+    opts.onProgress(next);
+  };
+
   // H.264 first for player compatibility; VP9-in-MP4 as the software fallback.
   const videoCodec = await getFirstEncodableVideoCodec(['avc', 'vp9'], {
     width: opts.width,
@@ -56,6 +67,15 @@ export async function exportTimelineMp4(opts: OfflineMp4Options): Promise<Offlin
   const videoSource = new CanvasSource(opts.canvas, {
     codec: videoCodec,
     quality: new Quality({ bitrate: opts.bitrate }),
+    // Hint WebCodecs toward the platform encoder; browsers without one fall back.
+    hardwareAcceleration: 'prefer-hardware',
+    // Progress comes from packets the encoder actually produced, so it can
+    // never outrun encoding (unlike a frame-index or timer estimate).
+    onEncodedPacket: () => {
+      encodedFrames += 1;
+      // Hold the last percent back until the muxer has finalized the file.
+      if (!opts.isCancelled()) reportProgress(Math.min(0.99, encodedFrames / totalFrames));
+    },
   });
   output.addVideoTrack(videoSource, { frameRate: opts.fps });
 
@@ -83,8 +103,6 @@ export async function exportTimelineMp4(opts: OfflineMp4Options): Promise<Offlin
     audioSource.close();
   }
 
-  const frameDur = 1 / opts.fps;
-  const totalFrames = Math.max(1, Math.ceil(opts.duration * opts.fps));
   try {
     for (let i = 0; i < totalFrames; i++) {
       if (opts.isCancelled()) {
@@ -94,10 +112,15 @@ export async function exportTimelineMp4(opts: OfflineMp4Options): Promise<Offlin
       const t = Math.min(i * frameDur, Math.max(0, opts.duration - 1e-3));
       await opts.seekAndDraw(t);
       await videoSource.add(t, frameDur);
-      opts.onProgress((i + 1) / totalFrames);
     }
     videoSource.close();
+    if (opts.isCancelled()) {
+      await output.cancel();
+      return { status: 'cancelled' };
+    }
     await output.finalize();
+    if (opts.isCancelled()) return { status: 'cancelled' };
+    reportProgress(1);
   } catch (err) {
     if (output.state === 'started') await output.cancel().catch(() => undefined);
     throw err;
