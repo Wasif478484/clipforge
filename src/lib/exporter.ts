@@ -67,8 +67,9 @@ export async function exportTimelineMp4(opts: OfflineMp4Options): Promise<Offlin
   const videoSource = new CanvasSource(opts.canvas, {
     codec: videoCodec,
     quality: new Quality({ bitrate: opts.bitrate }),
-    // Hint WebCodecs toward the platform encoder; browsers without one fall back.
-    hardwareAcceleration: 'prefer-hardware',
+    // Let the UA pick: hardware when the platform has it, software otherwise
+    // (headless/CI has no GPU encoder and rejects forced hardware).
+    hardwareAcceleration: 'no-preference',
     // Progress comes from packets the encoder actually produced, so it can
     // never outrun encoding (unlike a frame-index or timer estimate).
     onEncodedPacket: () => {

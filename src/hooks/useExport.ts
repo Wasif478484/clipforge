@@ -364,7 +364,9 @@ export function useExport({
       if (!ffmpegRef.current) {
         const ffmpeg = new FFmpeg();
         ffmpegRef.current = ffmpeg;
-        const baseURL = `${window.location.origin}${import.meta.env.BASE_URL}ffmpeg`;
+        // BASE_URL is './' in this app (Electron-friendly), so resolve against the
+      // document instead of concatenating origin + base.
+      const baseURL = new URL(`${import.meta.env.BASE_URL}ffmpeg`, window.location.href).href.replace(/\/$/, '');
         await ffmpeg.load({
           coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
           wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),

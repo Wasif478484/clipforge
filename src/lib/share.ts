@@ -30,7 +30,7 @@ export async function publishShare(blob: Blob): Promise<ShareResult> {
   if (error) return { status: 'failed', message: `Could not publish the video: ${error.message}` };
   return {
     status: 'published',
-    url: `${window.location.origin}${import.meta.env.BASE_URL}#/share/${path}`,
+    url: new URL(`${import.meta.env.BASE_URL}#/share/${path}`, window.location.href).href,
   };
 }
 
