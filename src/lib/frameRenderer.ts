@@ -74,7 +74,8 @@ export function renderFrame(opts: RenderFrameOptions): void {
       const tr = clip.transform;
       const fitScale = clip.fit === 'cover' ? Math.max(W / iw, H / ih) : Math.min(W / iw, H / ih);
       const scale = fitScale * tr.scale * Math.max(0.01, interpolateKeyframes(clip.keyframes?.scale, elapsed, 1));
-      const cx = W / 2 + tr.x * (W / 2) + dx;
+      // Auto-reframe writes pan keyframes on x; without them this is tr.x exactly.
+      const cx = W / 2 + interpolateKeyframes(clip.keyframes?.x, elapsed, tr.x) * (W / 2) + dx;
       const cy = H / 2 + tr.y * (H / 2);
       const compose = (target: CanvasRenderingContext2D, img: CanvasImageSource, sw: number, sh: number, k: number) => {
         target.save();
@@ -119,13 +120,34 @@ export function renderFrame(opts: RenderFrameOptions): void {
       const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
       for (const clip of active) {
         if (drawn.has(clip.id)) continue;
+        const elapsed = t - clip.start;
+        const remaining = clip.start + clip.duration - t;
+        if (clip.isAdjustment) {
+          drawn.add(clip.id);
+          // Grade the composite so far by redrawing it through the filter.
+          // At globalAlpha < 1 this blends graded over ungraded, a soft strength.
+          const alpha = clamp01(interpolateKeyframes(clip.keyframes?.opacity, elapsed, 1))
+            * (clip.fadeIn > 0 ? clamp01(elapsed / clip.fadeIn) : 1)
+            * (clip.fadeOut > 0 ? clamp01(remaining / clip.fadeOut) : 1);
+          const snapshot = alpha > 0 ? getSharedCanvas('clip', W, H) : null;
+          const sctx = snapshot?.getContext('2d');
+          if (snapshot && sctx) {
+            sctx.setTransform(1, 0, 0, 1, 0, 0);
+            sctx.clearRect(0, 0, W, H);
+            sctx.drawImage(canvas, 0, 0);
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.filter = filterFor(clip.filter);
+            ctx.drawImage(snapshot, 0, 0);
+            ctx.restore();
+          }
+          continue;
+        }
         const asset = assetList.find((a) => a.id === clip.assetId);
         if (!asset) continue;
         const el = mediaEls.get(clip.assetId);
         if (!el || el instanceof HTMLAudioElement) continue;
         const pic = el as HTMLVideoElement | HTMLImageElement;
-        const elapsed = t - clip.start;
-        const remaining = clip.start + clip.duration - t;
         // Transition windows default to 0.35 s; a visual fade field overrides them.
         const inDur = clip.fadeIn > 0 ? clip.fadeIn : 0.35;
         const outDur = clip.fadeOut > 0 ? clip.fadeOut : 0.35;

@@ -62,10 +62,16 @@ export default function MediaPanel({
   onToggleVoiceover,
 }: Props) {
   const [width, setWidth] = useState(readStoredWidth);
+  const [kindFilter, setKindFilter] = useState<'all' | MediaKind>('all');
+  const [query, setQuery] = useState('');
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
   useEffect(() => {
     document.documentElement.style.setProperty(MEDIA_VAR, `${width}px`);
   }, [width]);
+
+  const visibleAssets = assets.filter((asset) =>
+    (kindFilter === 'all' || asset.kind === kindFilter)
+    && asset.name.toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
     <aside className="panel media-panel" aria-label="Media browser">
@@ -110,9 +116,35 @@ export default function MediaPanel({
           </button>
         </div>
 
+        {assets.length > 0 && (
+          <>
+            <div className="media-filters" role="group" aria-label="Filter media by type">
+              {(['all', 'video', 'audio', 'image'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  className={`chip-toggle${kindFilter === kind ? ' active' : ''}`}
+                  aria-pressed={kindFilter === kind}
+                  onClick={() => setKindFilter(kind)}
+                >
+                  {kind === 'all' ? 'All' : kind[0].toUpperCase() + kind.slice(1)}
+                </button>
+              ))}
+            </div>
+            <input
+              className="media-search"
+              type="search"
+              placeholder="Search media…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search media by name"
+            />
+          </>
+        )}
+
         {assets.length > 0 ? (
+          visibleAssets.length > 0 ? (
           <ul className="asset-list">
-            {assets.map((asset) => {
+            {visibleAssets.map((asset) => {
               const KindIcon = KIND_ICON[asset.kind];
               return (
                 <li className="asset" key={asset.id} draggable
@@ -140,6 +172,9 @@ export default function MediaPanel({
               );
             })}
           </ul>
+          ) : (
+            <p className="muted-note">No media matches that filter.</p>
+          )
         ) : (
           <div className="empty-state">
             <div className="empty-tile"><FilmIcon size={26} strokeWidth={1.6} /></div>

@@ -60,14 +60,26 @@ export function usePlayback({
       if (!el || el instanceof HTMLImageElement) continue;
 
       const active = t >= clip.start && t < clip.start + clip.duration;
-      const target = clip.trimStart + (t - clip.start) * clip.speed;
+      const elapsed = t - clip.start;
+      // Reversed clips map source time from the clip's end. Audio elements
+      // cannot play backwards, so only video is seeked in reverse.
+      const reverse = clip.reversed === true && el instanceof HTMLVideoElement;
+      const sourceElapsed = reverse ? Math.max(0, clip.duration - elapsed) : elapsed;
+      const target = clip.trimStart + sourceElapsed * clip.speed;
       // never seek past the source media (speed may have been changed mid-trim)
       const maxTarget = Math.max(0, asset.duration - 0.05);
       const clampedTarget = Math.min(target, maxTarget);
       if (active) {
-        if (Math.abs(el.currentTime - clampedTarget) > 0.35) el.currentTime = clampedTarget;
-        if (isPlaying) { if (el.paused) void el.play().catch(() => undefined); }
-        else if (!el.paused) el.pause();
+        if (reverse) {
+          // Reverse works by seeking backwards frame by frame; a forward-playing
+          // element would fight the seeks, so keep it paused.
+          if (!el.paused) el.pause();
+          if (Math.abs(el.currentTime - clampedTarget) > 0.05) el.currentTime = clampedTarget;
+        } else {
+          if (Math.abs(el.currentTime - clampedTarget) > 0.35) el.currentTime = clampedTarget;
+          if (isPlaying) { if (el.paused) void el.play().catch(() => undefined); }
+          else if (!el.paused) el.pause();
+        }
       } else if (!el.paused) {
         el.pause();
       }

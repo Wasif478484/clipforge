@@ -1,9 +1,19 @@
-import type { CaptionPreset, Clip, Selection, TextOverlay } from '../types';
+import type { CaptionPreset, Clip, ClipFilter, KeyframeEasing, Selection, TextOverlay } from '../types';
 import { InfoIcon, ScissorsIcon, TrashIcon } from '../icons';
 import { DEFAULT_FILTER } from '../types';
 import { CAPTION_PRESETS } from '../lib/captions';
 import { useEffect, useId, useRef, useState } from 'react';
 import { clamp } from '../util';
+
+const EASINGS: KeyframeEasing[] = ['linear', 'easeIn', 'easeOut', 'easeInOut'];
+
+/** One-click grades; each sets the existing filter fields, so no render path is added. */
+const COLOR_PRESETS: { id: string; label: string; filter: ClipFilter }[] = [
+  { id: 'vlog-bright', label: 'Vlog Bright', filter: { brightness: 1.08, contrast: 1.05, saturation: 1.12, hue: 0, blur: 0, sepia: 0, grayscale: 0 } },
+  { id: 'warm-film', label: 'Warm Film', filter: { brightness: 1.03, contrast: 1.1, saturation: 0.95, hue: 8, blur: 0, sepia: 0.18, grayscale: 0 } },
+  { id: 'teal-orange', label: 'Teal & Orange', filter: { brightness: 1.02, contrast: 1.16, saturation: 1.18, hue: 12, blur: 0, sepia: 0.04, grayscale: 0 } },
+  { id: 'crisp-bw', label: 'Crisp B&W', filter: { brightness: 1.04, contrast: 1.22, saturation: 0, hue: 0, blur: 0, sepia: 0, grayscale: 1 } },
+];
 
 /* Persisted inspector width. The CSS var is set on <html> so .workspace picks it up. */
 const INSPECTOR_VAR = '--inspector-w';
@@ -73,6 +83,13 @@ export default function Inspector({
   const [width, setWidth] = useState(readStoredWidth);
   const fieldId = useId();
   const fid = (name: string) => `${fieldId}-${name}`;
+  const setKeyframeEasing = (prop: 'volume' | 'opacity' | 'scale', easing: KeyframeEasing) => {
+    if (!clip) return;
+    const t = Math.max(0, Math.min(clip.duration, currentTime - clip.start));
+    const keyframes = { ...clip.keyframes };
+    keyframes[prop] = (clip.keyframes?.[prop] ?? []).map((f) => (Math.abs(f.t - t) < 0.02 ? { ...f, easing } : f));
+    onChangeClip(clip.id, { keyframes });
+  };
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
   useEffect(() => {
     document.documentElement.style.setProperty(INSPECTOR_VAR, `${width}px`);
@@ -115,6 +132,9 @@ export default function Inspector({
               <label htmlFor={fid('clip-name')}>Clip</label>
               <input id={fid('clip-name')} type="text" value={clip.name} readOnly title={clip.name} />
             </div>
+            {clip.isAdjustment && (
+              <p className="muted-note">Adjustment layer: its color settings grade every clip composited below it. Opacity and fades scale the effect.</p>
+            )}
             <div className="field-row">
               <div className="field">
                 <label htmlFor={fid('clip-start')}>Start (s)</label>
@@ -248,6 +268,8 @@ export default function Inspector({
                   <option value="circle">Circle</option>
                   <option value="rect">Rectangle</option>
                   <option value="linear">Linear gradient</option>
+                  <option value="split-left">Split — keep left</option>
+                  <option value="split-right">Split — keep right</option>
                 </select>
               </div>
               <div className="field">
@@ -320,6 +342,12 @@ export default function Inspector({
                 Timeline width {clip.duration.toFixed(2)}s · source span {(clip.duration * clip.speed).toFixed(2)}s at {clip.speed.toFixed(2)}×
               </span>
             </div>
+            <div className="field">
+              <label>
+                <input type="checkbox" checked={clip.reversed ?? false} onChange={(e) => onChangeClip(clip.id, { reversed: e.target.checked })} />{' '}
+                Reverse playback (video is seeked backwards frame by frame)
+              </label>
+            </div>
             <div className="field-group-title">Keyframes</div>
             <div className="field-row">
               <div className="field">
@@ -355,6 +383,25 @@ export default function Inspector({
                   const frames = [...(clip.keyframes?.scale ?? []).filter((f) => Math.abs(f.t - t) >= 0.02), { t, value }];
                   onChangeClip(clip.id, { keyframes: { ...clip.keyframes, scale: frames } });
                 }} />
+            </div>
+            {clip.keyframes?.x?.length ? (
+              <button className="btn ghost small" type="button" onClick={() => onChangeClip(clip.id, { keyframes: { ...clip.keyframes, x: [] } })}>
+                Clear auto-reframe pan
+              </button>
+            ) : null}
+            <div className="field-row">
+              {(['volume', 'opacity', 'scale'] as const).map((prop) => {
+                const frame = clip.keyframes?.[prop]?.find((f) => Math.abs(f.t - (currentTime - clip.start)) < 0.02);
+                if (!frame) return null;
+                return (
+                  <div className="field" key={prop}>
+                    <label htmlFor={fid(`kf-ease-${prop}`)}>{prop} easing</label>
+                    <select id={fid(`kf-ease-${prop}`)} value={frame.easing ?? 'linear'} onChange={(e) => setKeyframeEasing(prop, e.target.value as KeyframeEasing)}>
+                      {EASINGS.map((easing) => <option key={easing} value={easing}>{easing}</option>)}
+                    </select>
+                  </div>
+                );
+              })}
             </div>
             <div className="field-row">
               <button className="btn small ghost" type="button" onClick={() => {
@@ -404,6 +451,13 @@ export default function Inspector({
                 />
               </div>
             ))}
+            <div className="field-row preset-row">
+              {COLOR_PRESETS.map((preset) => (
+                <button key={preset.id} className="btn ghost small" type="button" onClick={() => onChangeClip(clip.id, { filter: { ...preset.filter } })}>
+                  {preset.label}
+                </button>
+              ))}
+            </div>
             <div className="field">
               <label htmlFor={fid('color-grade')}>Color grade</label>
               <select

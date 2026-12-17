@@ -36,10 +36,21 @@ export interface ClipFilter {
   grayscale: number; // 0..1
 }
 
+export type KeyframeEasing = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut';
+
+export interface KeyframePoint {
+  t: number;
+  value: number;
+  /** Easing for the segment that starts at this keyframe. Absent = linear. */
+  easing?: KeyframeEasing;
+}
+
 export interface ClipKeyframes {
-  volume?: { t: number; value: number }[] | undefined;
-  opacity?: { t: number; value: number }[] | undefined;
-  scale?: { t: number; value: number }[] | undefined;
+  volume?: KeyframePoint[] | undefined;
+  opacity?: KeyframePoint[] | undefined;
+  scale?: KeyframePoint[] | undefined;
+  /** Pan on the frame, -1..1 like transform.x (auto-reframe writes this). */
+  x?: KeyframePoint[] | undefined;
 }
 
 /** Picture-in-picture style transform, fractions of the canvas. */
@@ -56,7 +67,7 @@ export type BlendMode =
   | 'color-dodge' | 'soft-light' | 'hard-light' | 'difference' | 'exclusion'
   | 'hue' | 'saturation' | 'color' | 'luminosity';
 
-export type MaskType = 'none' | 'circle' | 'rect' | 'linear';
+export type MaskType = 'none' | 'circle' | 'rect' | 'linear' | 'split-left' | 'split-right';
 
 export interface ClipMask {
   type: MaskType;
@@ -122,6 +133,10 @@ export interface Clip {
   volumeFadeIn: number;   // seconds
   volumeFadeOut: number;  // seconds
   keyframes?: ClipKeyframes;
+  /** Adjustment layer: its filter grades everything composited below it. */
+  isAdjustment?: boolean;
+  /** Play the source backwards (video seeks backwards per frame). */
+  reversed?: boolean;
 }
 
 export interface TextOverlay {

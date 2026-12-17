@@ -1,8 +1,9 @@
 // Pure render-pipeline helpers extracted from App.tsx so they can be unit
 // tested without a real canvas. Canvas-dependent parts stay here too; tests
 // cover the pure math (see render.test.ts).
-import type { Clip, ClipMask, ChromaKey } from '../types';
+import type { Clip, ClipFilter, ClipMask, ChromaKey, KeyframeEasing, KeyframePoint, MediaAsset } from '../types';
 import { DEFAULT_CHROMA, DEFAULT_FILTER, DEFAULT_MASK, DEFAULT_TRANSFORM } from '../types';
+import { uid } from '../util';
 
 /** Fill in fields added after a project was saved, so old files stay loadable. */
 export const hydrateClip = (raw: Partial<Clip>): Clip => {
@@ -23,9 +24,21 @@ export const hydrateClip = (raw: Partial<Clip>): Clip => {
   };
 };
 
-/** Linear interpolation over `{ t, value }` keyframes; clamps outside the range. */
+/**
+ * Map 0..1 segment progress through an easing curve. Absent/linear returns
+ * `p` untouched, so pre-easing projects interpolate exactly as before.
+ */
+export function easeProgress(p: number, easing?: KeyframeEasing): number {
+  if (!easing || easing === 'linear') return p;
+  const x = Math.max(0, Math.min(1, p));
+  if (easing === 'easeIn') return x * x;
+  if (easing === 'easeOut') return 1 - (1 - x) * (1 - x);
+  return x < 0.5 ? 2 * x * x : 1 - ((-2 * x + 2) * (-2 * x + 2)) / 2;
+}
+
+/** Interpolation over `{ t, value }` keyframes; clamps outside the range. */
 export function interpolateKeyframes(
-  frames: { t: number; value: number }[] | undefined,
+  frames: KeyframePoint[] | undefined,
   t: number,
   fallback: number,
 ): number {
@@ -38,7 +51,8 @@ export function interpolateKeyframes(
   const next = sorted[nextIndex];
   const prev = sorted[nextIndex - 1];
   const p = (t - prev.t) / Math.max(0.0001, next.t - prev.t);
-  return prev.value + (next.value - prev.value) * p;
+  // Segment easing lives on the keyframe the segment starts from.
+  return prev.value + (next.value - prev.value) * easeProgress(p, prev.easing);
 }
 
 // Reused offscreen canvases for the chroma-key / mask render path
@@ -98,12 +112,14 @@ export function chromaKeyAlpha(
  * volume fades. Mute/track-mute filtering is the caller's job.
  */
 export function clipVolumeAt(clip: Clip, elapsed: number): number {
+  // A reversed clip plays its source backwards, so its envelope runs backwards too.
+  const e = clip.reversed ? Math.max(0, clip.duration - elapsed) : elapsed;
   let vol = clip.volume;
-  vol *= interpolateKeyframes(clip.keyframes?.volume, elapsed, 1);
-  if (clip.volumeFadeIn > 0 && elapsed < clip.volumeFadeIn) {
-    vol *= Math.max(0, elapsed / clip.volumeFadeIn);
+  vol *= interpolateKeyframes(clip.keyframes?.volume, e, 1);
+  if (clip.volumeFadeIn > 0 && e < clip.volumeFadeIn) {
+    vol *= Math.max(0, e / clip.volumeFadeIn);
   }
-  const remaining = clip.duration - elapsed;
+  const remaining = clip.duration - e;
   if (clip.volumeFadeOut > 0 && remaining < clip.volumeFadeOut) {
     vol *= Math.max(0, remaining / clip.volumeFadeOut);
   }
@@ -138,6 +154,41 @@ export function applyChromaKey(ctx: CanvasRenderingContext2D, chroma: ChromaKey)
   ctx.putImageData(img, 0, 0);
 }
 
+export interface MaskGradientGeometry {
+  x0: number; y0: number; x1: number; y1: number;
+  /** [offset 0..1, alpha 0..1] stops, in order. */
+  stops: [number, number][];
+}
+
+/**
+ * Gradient geometry for the feathered mask shapes, in canvas pixels.
+ * `linear` keeps its angle-driven diagonal; `split-left`/`split-right` are
+ * horizontal halves (left half kept, or right half kept). Circle/rect return
+ * null — they feather with the blur filter instead.
+ */
+export function maskGradientGeometry(
+  mask: Pick<ClipMask, 'type' | 'feather' | 'angle'>,
+  w: number,
+  h: number,
+): MaskGradientGeometry | null {
+  const e = Math.min(0.96, Math.max(0.04, mask.feather));
+  const stops: [number, number][] = [[0, 1], [0.5 - e / 2, 1], [0.5 + e / 2, 0], [1, 0]];
+  if (mask.type === 'split-left' || mask.type === 'split-right') {
+    const left = mask.type === 'split-left';
+    return { x0: left ? 0 : w, y0: h / 2, x1: left ? w : 0, y1: h / 2, stops };
+  }
+  if (mask.type !== 'linear') return null;
+  const rad = (mask.angle * Math.PI) / 180;
+  const len = Math.hypot(w, h);
+  return {
+    x0: w / 2 - (Math.cos(rad) * len) / 2,
+    y0: h / 2 - (Math.sin(rad) * len) / 2,
+    x1: w / 2 + (Math.cos(rad) * len) / 2,
+    y1: h / 2 + (Math.sin(rad) * len) / 2,
+    stops,
+  };
+}
+
 /** Apply `mask` to `buf` in place: destination-in/out against a feathered shape. */
 export function applyClipMask(buf: HTMLCanvasElement, mask: ClipMask): void {
   const w = buf.width;
@@ -147,7 +198,8 @@ export function applyClipMask(buf: HTMLCanvasElement, mask: ClipMask): void {
   const bctx = buf.getContext('2d');
   if (!mctx || !bctx) return;
   mctx.clearRect(0, 0, w, h);
-  mctx.filter = mask.feather > 0 && mask.type !== 'linear' ? `blur(${Math.max(1, mask.feather * Math.min(w, h) * 0.12)}px)` : 'none';
+  const gradientMask = mask.type === 'linear' || mask.type === 'split-left' || mask.type === 'split-right';
+  mctx.filter = mask.feather > 0 && !gradientMask ? `blur(${Math.max(1, mask.feather * Math.min(w, h) * 0.12)}px)` : 'none';
   mctx.fillStyle = '#fff';
   if (mask.type === 'circle') {
     mctx.beginPath();
@@ -157,27 +209,56 @@ export function applyClipMask(buf: HTMLCanvasElement, mask: ClipMask): void {
     const iw = w * 0.7;
     const ih = h * 0.7;
     mctx.fillRect((w - iw) / 2, (h - ih) / 2, iw, ih);
-  } else if (mask.type === 'linear') {
-    // linear masks feather through the gradient itself, angle-controlled
-    const rad = (mask.angle * Math.PI) / 180;
-    const len = Math.hypot(w, h);
-    const cx = w / 2;
-    const cy = h / 2;
-    const grad = mctx.createLinearGradient(
-      cx - (Math.cos(rad) * len) / 2, cy - (Math.sin(rad) * len) / 2,
-      cx + (Math.cos(rad) * len) / 2, cy + (Math.sin(rad) * len) / 2,
-    );
-    const e = Math.min(0.96, Math.max(0.04, mask.feather));
-    grad.addColorStop(0, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.5 - e / 2, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.5 + e / 2, 'rgba(255,255,255,0)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    mctx.fillStyle = grad;
-    mctx.fillRect(0, 0, w, h);
+  } else if (gradientMask) {
+    // Gradient masks feather through the gradient itself, angle-controlled.
+    const geo = maskGradientGeometry(mask, w, h);
+    if (geo) {
+      const grad = mctx.createLinearGradient(geo.x0, geo.y0, geo.x1, geo.y1);
+      for (const [offset, alpha] of geo.stops) grad.addColorStop(offset, `rgba(255,255,255,${alpha})`);
+      mctx.fillStyle = grad;
+      mctx.fillRect(0, 0, w, h);
+    }
   }
   mctx.filter = 'none';
   bctx.save();
   bctx.globalCompositeOperation = mask.invert ? 'destination-out' : 'destination-in';
   bctx.drawImage(m, 0, 0);
   bctx.restore();
+}
+
+/** A filter-only overlay clip: frameRenderer grades everything under it. */
+export function createAdjustmentClip(opts: {
+  start: number;
+  duration: number;
+  trackId?: string;
+  filter?: Partial<ClipFilter>;
+}): Clip {
+  return hydrateClip({
+    id: uid(),
+    name: 'Adjustment',
+    trackId: opts.trackId ?? 'v2',
+    start: Math.max(0, opts.start),
+    duration: Math.max(0.1, opts.duration),
+    isAdjustment: true,
+    filter: { ...DEFAULT_FILTER, ...opts.filter },
+  });
+}
+
+/** Capture the stage canvas as an image asset + clip at `time` (freeze frame). */
+export async function freezeFrameClip(
+  canvas: HTMLCanvasElement | null,
+  time: number,
+): Promise<{ asset: MediaAsset; clip: Clip } | null> {
+  if (!canvas || canvas.width === 0 || canvas.height === 0) return null;
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) return null;
+  const asset: MediaAsset = {
+    id: uid(), name: `Freeze ${time.toFixed(2)}s`, kind: 'image',
+    url: URL.createObjectURL(blob), duration: 5, width: canvas.width, height: canvas.height,
+  };
+  const clip = hydrateClip({
+    id: uid(), assetId: asset.id, trackId: 'v2', name: asset.name,
+    start: Math.max(0, time), duration: 5, trimEnd: 0,
+  });
+  return { asset, clip };
 }

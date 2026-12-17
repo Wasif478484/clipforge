@@ -41,9 +41,10 @@ interface Props {
 }
 
 type DragState =
-  | { kind: 'clip'; mode: 'move' | 'left' | 'right'; id: string; startClientX: number; orig: { start: number; duration: number; trimStart: number; trimEnd: number } }
+  | { kind: 'clip'; mode: 'move' | 'left' | 'right'; id: string; startClientX: number; orig: { start: number; duration: number; trimStart: number; trimEnd: number }; group: { id: string; start: number }[] }
   | { kind: 'text'; mode: 'move' | 'left' | 'right'; id: string; startClientX: number; orig: { start: number; duration: number } }
-  | { kind: 'fade'; id: string; edge: 'in' | 'out'; startClientX: number; orig: number; duration: number }
+  | { kind: 'fade'; id: string; edge: 'in' | 'out'; field: 'volume' | 'visual'; startClientX: number; orig: number; duration: number }
+  | { kind: 'marquee'; trackId: string; laneLeft: number; fromX: number; toX: number }
   | { kind: 'ruler' }
   | null;
 
@@ -51,6 +52,29 @@ type DropHint = { trackId: string; time: number; snapped: boolean };
 
 const formatTick = (s: number): string =>
   `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/** Clip ids a marquee range [from, to] (seconds) touches on one track. */
+export function marqueeClipIds(
+  clips: readonly { id: string; trackId: string; start: number; duration: number }[],
+  range: { trackId: string; from: number; to: number },
+): string[] {
+  const from = Math.min(range.from, range.to);
+  const to = Math.max(range.from, range.to);
+  return clips
+    .filter((clip) => clip.trackId === range.trackId && clip.start < to && clip.start + clip.duration > from)
+    .map((clip) => clip.id);
+}
+
+/** Repack clips with no gaps, keeping the first clip's start. */
+export function packedStarts(clips: readonly { id: string; start: number; duration: number }[]): { id: string; start: number }[] {
+  const sorted = [...clips].sort((a, b) => a.start - b.start);
+  let cursor = sorted[0]?.start ?? 0;
+  return sorted.map((clip) => {
+    const start = cursor;
+    cursor += clip.duration;
+    return { id: clip.id, start };
+  });
+}
 
 const TRACK_ICONS = { video: FilmIcon, audio: MusicIcon, text: TypeIcon } as const;
 const TrackIcon = ({ kind }: { kind: 'video' | 'audio' | 'text' }) => {
@@ -128,6 +152,7 @@ export default function Timeline({
   const [dropTrackId, setDropTrackId] = useState<string | null>(null);
   const [dropHint, setDropHint] = useState<DropHint | null>(null);
   const [snapAt, setSnapAt] = useState<number | null>(null);
+  const [marquee, setMarquee] = useState<{ trackId: string; from: number; to: number } | null>(null);
 
   const [timelineHeight, setTimelineHeight] = useState(() => readStoredSize(TIMELINE_KEY, TIMELINE_MIN, TIMELINE_MAX, TIMELINE_DEFAULT));
   const resizeRef = useRef<{ startY: number; startHeight: number } | null>(null);
@@ -207,10 +232,18 @@ export default function Timeline({
       return;
     }
 
+    if (drag.kind === 'marquee') {
+      const x = clamp(e.clientX - drag.laneLeft, 0, totalWidth);
+      drag.toX = x;
+      setMarquee({ trackId: drag.trackId, from: drag.fromX, to: x });
+      return;
+    }
+
     if (drag.kind === 'fade') {
       const ds = (e.clientX - drag.startClientX) / pxPerSec;
       const next = clamp(drag.edge === 'in' ? drag.orig + ds : drag.orig - ds, 0, drag.duration);
-      onPatchClip(drag.id, drag.edge === 'in' ? { volumeFadeIn: next } : { volumeFadeOut: next });
+      if (drag.field === 'volume') onPatchClip(drag.id, drag.edge === 'in' ? { volumeFadeIn: next } : { volumeFadeOut: next });
+      else onPatchClip(drag.id, drag.edge === 'in' ? { fadeIn: next } : { fadeOut: next });
       return;
     }
 
@@ -247,6 +280,15 @@ export default function Timeline({
           if (Math.abs(newStart - (o2.start + o2.duration)) < 0.15) { newStart = o2.start + o2.duration; snapTo = o2.start + o2.duration; }
         }
         setSnapAt(snapTo);
+        if (drag.group.length > 1) {
+          const delta = newStart - o.start;
+          for (const member of drag.group) {
+            if (member.id === drag.id) continue;
+            const memberClip = clips.find((c) => c.id === member.id);
+            if (memberClip && trackSettings[memberClip.trackId]?.locked) continue;
+            onPatchClip(member.id, { start: Math.max(0, member.start + delta) });
+          }
+        }
         onPatchClip(drag.id, { start: newStart });
       } else if (drag.mode === 'left') {
         const newStart = snapTime(clamp(o.start + dx, 0, o.start + o.duration - 0.1));
@@ -281,7 +323,16 @@ export default function Timeline({
   };
 
   const endDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (dragRef.current) {
+    const drag = dragRef.current;
+    if (drag) {
+      if (drag.kind === 'marquee') {
+        const from = Math.min(drag.fromX, drag.toX) / pxPerSec;
+        const to = Math.max(drag.fromX, drag.toX) / pxPerSec;
+        // Clear first, then shift-add each hit so selectedIds accumulates.
+        onSelect(null);
+        for (const id of marqueeClipIds(clips, { trackId: drag.trackId, from, to })) onSelect({ type: 'clip', id }, true);
+        setMarquee(null);
+      }
       setDropTrackId(null);
       setSnapAt(null);
       dragRef.current = null;
@@ -289,19 +340,32 @@ export default function Timeline({
     }
   };
 
-  const onFadeKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>, clip: Clip, edge: 'in' | 'out') => {
-    const current = edge === 'in' ? clip.volumeFadeIn : clip.volumeFadeOut;
+  const onFadeKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>, clip: Clip, edge: 'in' | 'out', field: 'volume' | 'visual') => {
+    const current = field === 'volume'
+      ? (edge === 'in' ? clip.volumeFadeIn : clip.volumeFadeOut)
+      : (edge === 'in' ? clip.fadeIn : clip.fadeOut);
+    const patch = (value: number) => {
+      if (field === 'volume') onPatchClip(clip.id, edge === 'in' ? { volumeFadeIn: value } : { volumeFadeOut: value });
+      else onPatchClip(clip.id, edge === 'in' ? { fadeIn: value } : { fadeOut: value });
+    };
     if (e.key === 'Home') {
       e.preventDefault();
-      onPatchClip(clip.id, edge === 'in' ? { volumeFadeIn: 0 } : { volumeFadeOut: 0 });
+      patch(0);
       return;
     }
     const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (!dir) return;
     e.preventDefault();
     const step = (e.shiftKey ? 0.5 : 0.1) * dir * (edge === 'in' ? 1 : -1);
-    const next = clamp(current + step, 0, clip.duration);
-    onPatchClip(clip.id, edge === 'in' ? { volumeFadeIn: next } : { volumeFadeOut: next });
+    patch(clamp(current + step, 0, clip.duration));
+  };
+
+  /** Pack a track's clips left so there are no holes between them. */
+  const closeGaps = (trackId: string) => {
+    for (const { id, start } of packedStarts(clips.filter((c) => c.trackId === trackId))) {
+      const clip = clips.find((c) => c.id === id);
+      if (clip && Math.abs(clip.start - start) > 0.001) onPatchClip(id, { start });
+    }
   };
 
   const renderClip = (clip: Clip) => {
@@ -309,9 +373,15 @@ export default function Timeline({
     const kind = assetKind ?? 'video';
     const selected = selectedIds.includes(clip.id);
     const clipWidth = Math.max(24, clip.duration * pxPerSec);
-    const audioCapable = kind === 'audio' || kind === 'video';
+    const audioCapable = (kind === 'audio' || kind === 'video') && !clip.isAdjustment;
+    const visualCapable = kind === 'video' || kind === 'image';
     const fadeInPct = clip.duration > 0 ? clamp(clip.volumeFadeIn / clip.duration, 0, 1) * 100 : 0;
     const fadeOutPct = clip.duration > 0 ? clamp(clip.volumeFadeOut / clip.duration, 0, 1) * 100 : 0;
+    const visualInPct = clip.duration > 0 ? clamp(clip.fadeIn / clip.duration, 0, 1) * 100 : 0;
+    const visualOutPct = clip.duration > 0 ? clamp(clip.fadeOut / clip.duration, 0, 1) * 100 : 0;
+    const group = selectedIds.length > 1 && selectedIds.includes(clip.id)
+      ? clips.filter((c) => selectedIds.includes(c.id)).map((c) => ({ id: c.id, start: c.start }))
+      : [];
     return (
       <div
         key={clip.id}
@@ -330,9 +400,7 @@ export default function Timeline({
         onPointerDown={(e) => {
           onSelect({ type: 'clip', id: clip.id }, e.shiftKey);
           const mode = (e.target as HTMLElement).dataset.trim as 'left' | 'right' | undefined;
-          startDrag(e, mode
-            ? { kind: 'clip', mode, id: clip.id, startClientX: e.clientX, orig: { start: clip.start, duration: clip.duration, trimStart: clip.trimStart, trimEnd: clip.trimEnd } }
-            : { kind: 'clip', mode: 'move', id: clip.id, startClientX: e.clientX, orig: { start: clip.start, duration: clip.duration, trimStart: clip.trimStart, trimEnd: clip.trimEnd } });
+          startDrag(e, { kind: 'clip', mode: mode ?? 'move', id: clip.id, startClientX: e.clientX, orig: { start: clip.start, duration: clip.duration, trimStart: clip.trimStart, trimEnd: clip.trimEnd }, group });
         }}
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
@@ -359,9 +427,9 @@ export default function Timeline({
               aria-label={`Audio fade in ${clip.volumeFadeIn.toFixed(1)} seconds`}
               onPointerDown={(e) => {
                 e.stopPropagation();
-                startDrag(e, { kind: 'fade', id: clip.id, edge: 'in', startClientX: e.clientX, orig: clip.volumeFadeIn, duration: clip.duration });
+                startDrag(e, { kind: 'fade', id: clip.id, edge: 'in', field: 'volume', startClientX: e.clientX, orig: clip.volumeFadeIn, duration: clip.duration });
               }}
-              onKeyDown={(e) => onFadeKeyDown(e, clip, 'in')}
+              onKeyDown={(e) => onFadeKeyDown(e, clip, 'in', 'volume')}
             />
             <button
               type="button"
@@ -371,13 +439,43 @@ export default function Timeline({
               aria-label={`Audio fade out ${clip.volumeFadeOut.toFixed(1)} seconds`}
               onPointerDown={(e) => {
                 e.stopPropagation();
-                startDrag(e, { kind: 'fade', id: clip.id, edge: 'out', startClientX: e.clientX, orig: clip.volumeFadeOut, duration: clip.duration });
+                startDrag(e, { kind: 'fade', id: clip.id, edge: 'out', field: 'volume', startClientX: e.clientX, orig: clip.volumeFadeOut, duration: clip.duration });
               }}
-              onKeyDown={(e) => onFadeKeyDown(e, clip, 'out')}
+              onKeyDown={(e) => onFadeKeyDown(e, clip, 'out', 'volume')}
             />
           </>
         )}
-        <span className="clip-meta">{clip.duration.toFixed(1)}s · {clip.speed.toFixed(2)}× {clip.muted ? '· muted' : ''}</span>
+        {visualCapable && clipWidth > 48 && (
+          <>
+            {visualInPct > 0 && <span className="clip-fade visual left" style={{ width: `${visualInPct}%` }} aria-hidden="true" />}
+            {visualOutPct > 0 && <span className="clip-fade visual right" style={{ width: `${visualOutPct}%` }} aria-hidden="true" />}
+            <button
+              type="button"
+              className="fade-handle visual in"
+              style={{ left: `${visualInPct}%` }}
+              title={`Visual fade in ${clip.fadeIn.toFixed(1)}s — drag or use arrow keys`}
+              aria-label={`Visual fade in ${clip.fadeIn.toFixed(1)} seconds`}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                startDrag(e, { kind: 'fade', id: clip.id, edge: 'in', field: 'visual', startClientX: e.clientX, orig: clip.fadeIn, duration: clip.duration });
+              }}
+              onKeyDown={(e) => onFadeKeyDown(e, clip, 'in', 'visual')}
+            />
+            <button
+              type="button"
+              className="fade-handle visual out"
+              style={{ left: `${100 - visualOutPct}%` }}
+              title={`Visual fade out ${clip.fadeOut.toFixed(1)}s — drag or use arrow keys`}
+              aria-label={`Visual fade out ${clip.fadeOut.toFixed(1)} seconds`}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                startDrag(e, { kind: 'fade', id: clip.id, edge: 'out', field: 'visual', startClientX: e.clientX, orig: clip.fadeOut, duration: clip.duration });
+              }}
+              onKeyDown={(e) => onFadeKeyDown(e, clip, 'out', 'visual')}
+            />
+          </>
+        )}
+        <span className="clip-meta">{clip.duration.toFixed(1)}s · {clip.speed.toFixed(2)}× {clip.muted ? '· muted' : ''}{clip.reversed ? ' · rev' : ''}{clip.isAdjustment ? ' · adj' : ''}</span>
         {(clip.keyframes?.volume?.length || clip.keyframes?.opacity?.length) ? <span className="keyframe-dots" aria-label="Has keyframes">◆</span> : null}
         <div className="trim right" data-trim="right" />
       </div>
@@ -580,11 +678,23 @@ export default function Timeline({
                   <button className={`track-action${trackSettings[track.id]?.locked ? ' active' : ''}`} onClick={() => onTrackSettingsChange({ ...trackSettings, [track.id]: { locked: !trackSettings[track.id]?.locked, muted: trackSettings[track.id]?.muted ?? false, hidden: trackSettings[track.id]?.hidden ?? false } })} aria-label={`Lock ${track.name}`}>L</button>
                   <button className={`track-action${trackSettings[track.id]?.muted ? ' active' : ''}`} onClick={() => onTrackSettingsChange({ ...trackSettings, [track.id]: { locked: trackSettings[track.id]?.locked ?? false, muted: !trackSettings[track.id]?.muted, hidden: trackSettings[track.id]?.hidden ?? false } })} aria-label={`Mute ${track.name}`}>M</button>
                   <button className={`track-action${trackSettings[track.id]?.hidden ? ' active' : ''}`} onClick={() => onTrackSettingsChange({ ...trackSettings, [track.id]: { locked: trackSettings[track.id]?.locked ?? false, muted: trackSettings[track.id]?.muted ?? false, hidden: !trackSettings[track.id]?.hidden } })} aria-label={`Hide ${track.name}`}>H</button>
+                  <button className="track-action" onClick={() => closeGaps(track.id)} aria-label={`Close gaps on ${track.name}`} title="Close gaps on this track">G</button>
                 </div>
               </div>
               <div
                 className={`track-lane${dropTrackId === track.id ? ' drop-target' : ''}${trackSettings[track.id]?.hidden ? ' track-hidden' : ''}`}
                 data-track-id={track.id}
+                onPointerDown={(e) => {
+                  if (e.button !== 0 || !e.shiftKey || (e.target as HTMLElement).closest('.clip, .transition-badge')) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const x = clamp(e.clientX - rect.left, 0, totalWidth);
+                  dragRef.current = { kind: 'marquee', trackId: track.id, laneLeft: rect.left, fromX: x, toX: x };
+                  setMarquee({ trackId: track.id, from: x, to: x });
+                }}
+                onPointerMove={handlePointerMove}
+                onPointerUp={endDrag}
+                onPointerCancel={() => { dragRef.current = null; setMarquee(null); }}
                 onDragOver={(e) => {
                   const assetId = e.dataTransfer.types.includes('application/x-clipforge-asset');
                   if (!assetId) return;
@@ -620,6 +730,9 @@ export default function Timeline({
                   <div className={`drop-ghost${dropHint.snapped ? ' snapped' : ''}`} style={{ left: dropHint.time * pxPerSec }} aria-hidden="true">
                     <span>{dropHint.snapped ? 'snap' : 'drop'}</span>
                   </div>
+                )}
+                {marquee?.trackId === track.id && (
+                  <div className="marquee" style={{ left: Math.min(marquee.from, marquee.to), width: Math.abs(marquee.to - marquee.from) }} aria-hidden="true" />
                 )}
                 {track.kind === 'text'
                   ? texts.map(renderText)

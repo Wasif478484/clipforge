@@ -25,6 +25,8 @@ import { useMediaLibrary } from './hooks/useMediaLibrary';
 import { useEditorActions } from './hooks/useEditorActions';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useProjectPersistence } from './hooks/useProjectPersistence';
+import { createAdjustmentClip, freezeFrameClip } from './lib/render';
+import { reframeSelectedClip } from './lib/reframe';
 
 export default function App() {
   const { assets, clips, texts, projectName, aspect, selection, setAssets, setClips, setTexts, setProjectName, setAspect, setSelection } = useEditorStore();
@@ -202,6 +204,10 @@ export default function App() {
         defaultExportFormat={loadSettings().defaultExportFormat} storageStatus={storageStatus}
         onImportCaptions={actions.importCaptions} onExportCaptions={actions.exportCaptions} saveState={project.saveState}
         onCommandPalette={() => setCommandOpen(true)} onShare={() => void exporter.handleShare()} shareBusy={exporter.sharing}
+        onFreezeFrame={() => void freezeFrameClip(canvasRef.current, playback.currentTime).then((res) => { if (!res) return; media.addAssets([res.asset]); setClips((prev) => [...prev, res.clip]); })}
+        onAddAdjustment={() => setClips((prev) => [...prev, createAdjustmentClip({ start: playback.currentTime, duration: Math.max(1, duration - playback.currentTime) })])}
+        onApplyTemplate={actions.applyTemplate}
+        onReframe={() => void reframeSelectedClip({ clip: actions.selectedClip, assets, setAspect, onChangeClip: actions.patchClip, showToast })}
       />
       <main className={`workspace${collapsedPanels.media ? ' media-collapsed' : ''}${collapsedPanels.inspector ? ' inspector-collapsed' : ''}`}>
         {!collapsedPanels.media && <MediaPanel assets={assets} onImportFiles={media.handleImportFiles}

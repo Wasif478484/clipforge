@@ -1,4 +1,5 @@
 import type { Aspect } from '../types';
+import type { VideoTemplate } from '../lib/templates';
 import { Logo, TypeIcon } from '../icons';
 import { useEffect, useRef, useState } from 'react';
 import type { StorageDiagnostics } from '../lib/storage';
@@ -32,9 +33,39 @@ interface Props {
   onCommandPalette?: () => void;
   onShare?: () => void;
   shareBusy?: boolean;
+  onFreezeFrame?: () => void;
+  onAddAdjustment?: () => void;
+  onApplyTemplate?: (template: VideoTemplate) => void;
+  onReframe?: () => void;
 }
 
 export type ExportQuality = '720p' | '1080p' | '4K';
+
+/** Local starter templates reusing the existing template apply flow. */
+const STARTER_TEMPLATES: VideoTemplate[] = [
+  { id: 'reels-hook', name: 'Reels Hook', desc: '9:16 · hook, retain, payoff', aspect: '9:16', tag: '9:16',
+    scaffold: { kicker: 'W A I T   F O R   I T', title: '3-SECOND HOOK', subtitle: 'Open with the payoff, then explain', handle: '@you', accent: '#e6c476' } },
+  { id: 'split-reaction', name: 'Split-Screen Reaction', desc: '16:9 · side-by-side reaction', aspect: '16:9', tag: '16:9',
+    scaffold: { kicker: 'R E A C T I O N', title: 'LEFT: CLIP · RIGHT: YOU', subtitle: 'Drop both sources and scale them side by side', handle: '@you', accent: '#8ffbe0' } },
+  { id: 'podcast-clip', name: 'Podcast Clip', desc: '9:16 · quote-first vertical cut', aspect: '9:16', tag: '9:16',
+    scaffold: { kicker: 'F R O M   T H E   P O D C A S T', title: '"THE ONE-LINE QUOTE"', subtitle: 'Speaker name · Episode 12', handle: '@you', accent: '#e6c476' } },
+];
+
+/** The shortcuts the editor actually registers (see useKeyboardShortcuts + ruler). */
+const SHORTCUTS: [string, string][] = [
+  ['Space', 'Play / pause'],
+  ['Ctrl + Z', 'Undo'],
+  ['Ctrl + Shift + Z / Ctrl + Y', 'Redo'],
+  ['Ctrl + S', 'Save to recents'],
+  ['Ctrl + C / Ctrl + V', 'Copy / paste clips'],
+  ['Ctrl + D', 'Duplicate selection'],
+  ['Ctrl + B', 'Split clip at playhead'],
+  ['Ctrl + K', 'Command palette'],
+  ['Delete / Backspace', 'Delete selection'],
+  ['← / →', 'Nudge playhead (ruler focused)'],
+  ['Shift + drag', 'Marquee-select clips on a lane'],
+  ['?', 'Toggle this sheet'],
+];
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -46,6 +77,7 @@ export default function TopBar({
   onCancelExport, onAddText, onAddSticker, onHome, onUndo, onRedo, onSaveProject, onSaveToRecent,
   onLoadProject, exportProgress, mp4Busy, canExport, defaultExportFormat = 'webm',
   storageStatus, onImportCaptions, onExportCaptions, saveState = 'saved', onCommandPalette, onShare, shareBusy = false,
+  onFreezeFrame, onAddAdjustment, onApplyTemplate, onReframe,
 }: Props) {
   const [exportFormat, setExportFormat] = useState<'webm' | 'mp4'>(defaultExportFormat);
   const [quality, setQuality] = useState<ExportQuality>('1080p');
@@ -53,6 +85,8 @@ export default function TopBar({
   const [showExport, setShowExport] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [showStickers, setShowStickers] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const exportButtonRef = useRef<HTMLButtonElement | null>(null);
   const exportDialogRef = useRef<HTMLElement | null>(null);
   const moreButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -103,6 +137,18 @@ export default function TopBar({
     };
   }, [showExport]);
 
+  // `?` toggles the shortcut sheet anywhere outside a text field; Escape closes it.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (event.key === '?') { event.preventDefault(); setShowShortcuts((value) => !value); }
+      else if (event.key === 'Escape') setShowShortcuts(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   // ••• menu: close on Escape (returning focus to the trigger) or outside click.
   useEffect(() => {
     if (!showMore) return;
@@ -137,6 +183,25 @@ export default function TopBar({
           {onUndo && <button className="btn ghost small" onClick={onUndo} title="Undo (Ctrl+Z)">Undo</button>}
           {onRedo && <button className="btn ghost small" onClick={onRedo} title="Redo (Ctrl+Shift+Z)">Redo</button>}
           <button className="btn ghost small" onClick={onAddText}><TypeIcon size={15} />Text</button>
+          {onFreezeFrame && <button className="btn ghost small" onClick={onFreezeFrame} title="Capture the current frame as an image clip at the playhead">Freeze</button>}
+          {onAddAdjustment && <button className="btn ghost small" onClick={onAddAdjustment} title="Add a filter adjustment layer on V2">Adjust</button>}
+          {onApplyTemplate && (
+            <div className="sticker-wrap">
+              <button className={`btn ghost small${showTemplates ? ' active' : ''}`} onClick={() => setShowTemplates((value) => !value)} aria-expanded={showTemplates} aria-haspopup="menu" title="Starter templates">
+                Templates ▾
+              </button>
+              {showTemplates && (
+                <div className="sticker-menu template-menu" role="menu" aria-label="Starter templates">
+                  {STARTER_TEMPLATES.map((template) => (
+                    <button key={template.id} role="menuitem" className="template-item" onClick={() => { onApplyTemplate(template); setShowTemplates(false); }}>
+                      <strong>{template.name}</strong>
+                      <span>{template.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {onAddSticker && (
             <div className="sticker-wrap">
               <button
@@ -169,9 +234,11 @@ export default function TopBar({
         {storageStatus && <div className={`storage-indicator ${storageStatus.isLow ? 'warning' : ''}`} title={storageLabel}><span className="storage-dot" /><span>{storageLabel}</span></div>}
         <div className="spacer" />
         {onCommandPalette && <button className="btn ghost small command-trigger" onClick={onCommandPalette} title="Open command palette (Ctrl/Cmd+K)">⌘K</button>}
+        <button className="btn ghost small" onClick={() => setShowShortcuts(true)} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
         <div className="segmented" role="group" aria-label="Aspect ratio">
           {(['16:9', '9:16', '1:1'] as Aspect[]).map((a) => <button key={a} className={aspect === a ? 'active' : ''} onClick={() => onAspectChange(a)}>{a}</button>)}
         </div>
+        {onReframe && <button className="btn ghost small" onClick={onReframe} title="Auto-pan the selected clip to 9:16 using subject tracking">Reframe 9:16</button>}
         {exporting && <button className="btn danger small" onClick={onCancelExport}>Cancel</button>}
         <button ref={exportButtonRef} className="btn" onClick={() => setShowExport(true)} disabled={!canExport || exporting}>
           {exporting ? <><ExportLoader size={16} /> {Math.round((exportProgress ?? 0) * 100)}%</> : 'Export'}
@@ -207,6 +274,21 @@ export default function TopBar({
               <div className="export-estimate"><strong>{quality} · {aspect}</strong><span>Estimated output depends on duration, motion, and bitrate.</span><span className="muted-note">Export runs locally on this device.</span></div>
             </div>
             <div className="modal-actions"><button className="btn ghost" onClick={() => setShowExport(false)}>Cancel</button><button className="btn" onClick={startExport}>Start export</button></div>
+          </section>
+        </div>
+      )}
+      {showShortcuts && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowShortcuts(false); }}>
+          <section className="modal shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+            <div className="modal-head">
+              <div><h2 id="shortcuts-title">Keyboard shortcuts</h2><p>Everything the editor listens for.</p></div>
+              <button className="btn ghost small" onClick={() => setShowShortcuts(false)}>Close</button>
+            </div>
+            <dl className="shortcut-grid">
+              {SHORTCUTS.map(([keys, label]) => (
+                <div key={keys}><dt><span className="kbd">{keys}</span></dt><dd>{label}</dd></div>
+              ))}
+            </dl>
           </section>
         </div>
       )}
