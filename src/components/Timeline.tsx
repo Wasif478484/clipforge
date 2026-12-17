@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { TRACKS, type Clip, type MediaKind, type Selection, type TextOverlay, type TimelineMarker, type TrackSettingsMap } from '../types';
 import { clamp } from '../util';
 import { FilmIcon, MusicIcon, TypeIcon } from '../icons';
@@ -43,8 +43,11 @@ interface Props {
 type DragState =
   | { kind: 'clip'; mode: 'move' | 'left' | 'right'; id: string; startClientX: number; orig: { start: number; duration: number; trimStart: number; trimEnd: number } }
   | { kind: 'text'; mode: 'move' | 'left' | 'right'; id: string; startClientX: number; orig: { start: number; duration: number } }
+  | { kind: 'fade'; id: string; edge: 'in' | 'out'; startClientX: number; orig: number; duration: number }
   | { kind: 'ruler' }
   | null;
+
+type DropHint = { trackId: string; time: number; snapped: boolean };
 
 const formatTick = (s: number): string =>
   `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -53,6 +56,33 @@ const TRACK_ICONS = { video: FilmIcon, audio: MusicIcon, text: TypeIcon } as con
 const TrackIcon = ({ kind }: { kind: 'video' | 'audio' | 'text' }) => {
   const Icon = TRACK_ICONS[kind];
   return <Icon size={13} strokeWidth={2.2} aria-hidden="true" />;
+};
+
+const TRANSITION_CYCLE: Clip['transitionIn'][] = ['none', 'crossfade', 'fade', 'slide', 'wipe-left', 'push-up', 'dissolve', 'zoom-in'];
+const TRANSITION_LABEL: Record<Clip['transitionIn'], string> = {
+  none: 'None', crossfade: 'Crossfade', fade: 'Dip to Black', slide: 'Slide',
+  'wipe-left': 'Wipe', 'push-up': 'Push', dissolve: 'Dissolve', 'zoom-in': 'Zoom',
+};
+
+/* Workspace layout persistence. The CSS var lives on <html> so .workspace and
+   .timeline pick it up without touching App.tsx. */
+const TIMELINE_VAR = '--timeline-h';
+const TIMELINE_KEY = 'clipforge-layout-timeline-height';
+const TIMELINE_DEFAULT = 240;
+const TIMELINE_MIN = 160;
+const TIMELINE_MAX = 560;
+
+const readStoredSize = (key: string, min: number, max: number, fallback: number): number => {
+  try {
+    const raw = Number(localStorage.getItem(key));
+    return Number.isFinite(raw) && raw >= min && raw <= max ? raw : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+const persistSize = (key: string, value: number) => {
+  try { localStorage.setItem(key, String(value)); } catch { /* storage unavailable */ }
 };
 
 export default function Timeline({
@@ -92,9 +122,18 @@ export default function Timeline({
   autoCaptioning,
 }: Props) {
   const dragRef = useRef<DragState>(null);
+  const snapCandidateRef = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const userScrolledRef = useRef(false);
   const [dropTrackId, setDropTrackId] = useState<string | null>(null);
+  const [dropHint, setDropHint] = useState<DropHint | null>(null);
+  const [snapAt, setSnapAt] = useState<number | null>(null);
+
+  const [timelineHeight, setTimelineHeight] = useState(() => readStoredSize(TIMELINE_KEY, TIMELINE_MIN, TIMELINE_MAX, TIMELINE_DEFAULT));
+  const resizeRef = useRef<{ startY: number; startHeight: number } | null>(null);
+  useEffect(() => {
+    document.documentElement.style.setProperty(TIMELINE_VAR, `${timelineHeight}px`);
+  }, [timelineHeight]);
 
   // Auto-scroll the playhead into view during playback — until the user
   // scrolls manually, which disables it until the next play().
@@ -127,20 +166,28 @@ export default function Timeline({
   }, [totalSeconds, tickStep, pxPerSec]);
 
   const clipsInLane = (trackId: string) => clips.filter((c) => c.trackId === trackId);
+
+  /** Snap `time` to the nearest edge and remember the target (for the snap line). */
   const snapTime = (time: number, threshold = 0.15) => {
-    if (!snapEnabled) return clamp(time, 0, totalSeconds);
+    const clamped = clamp(time, 0, totalSeconds);
+    snapCandidateRef.current = null;
+    if (!snapEnabled) return clamped;
     const candidates = [0, currentTime, ...markers.map((marker) => marker.time)];
     for (const clip of clips) candidates.push(clip.start, clip.start + clip.duration);
     for (const text of texts) candidates.push(text.start, text.start + text.duration);
     const nearest = candidates.reduce<{ time: number; distance: number } | null>((best, candidate) => {
-      const distance = Math.abs(candidate - time);
+      const distance = Math.abs(candidate - clamped);
       return !best || distance < best.distance ? { time: candidate, distance } : best;
     }, null);
-    return nearest && nearest.distance <= threshold ? nearest.time : clamp(time, 0, totalSeconds);
+    if (nearest && nearest.distance <= threshold) {
+      snapCandidateRef.current = nearest.time;
+      return nearest.time;
+    }
+    return clamped;
   };
 
   const startDrag = (
-    e: ReactPointerEvent<HTMLDivElement>,
+    e: ReactPointerEvent<HTMLElement>,
     state: NonNullable<DragState>,
   ) => {
     if (e.button !== 0) return;
@@ -160,6 +207,13 @@ export default function Timeline({
       return;
     }
 
+    if (drag.kind === 'fade') {
+      const ds = (e.clientX - drag.startClientX) / pxPerSec;
+      const next = clamp(drag.edge === 'in' ? drag.orig + ds : drag.orig - ds, 0, drag.duration);
+      onPatchClip(drag.id, drag.edge === 'in' ? { volumeFadeIn: next } : { volumeFadeOut: next });
+      return;
+    }
+
     const dx = (e.clientX - drag.startClientX) / pxPerSec;
 
     if (drag.kind === 'clip') {
@@ -168,6 +222,7 @@ export default function Timeline({
       const o = drag.orig;
       if (drag.mode === 'move') {
         let newStart = snapTime(o.start + dx);
+        let snapTo = snapCandidateRef.current;
         // vertical track change: find the lane under the pointer
         const lane = document.elementFromPoint(e.clientX, e.clientY)?.closest('.track-lane') as HTMLElement | null;
         const targetTrackId = lane?.dataset.trackId ?? null;
@@ -188,17 +243,21 @@ export default function Timeline({
         // snap to other clips' edges on the same track
         const others = clips.filter((c) => c.id !== drag.id && c.trackId === (clips.find((x) => x.id === drag.id)?.trackId));
         for (const o2 of others) {
-          if (Math.abs(newStart - o2.start) < 0.15) newStart = o2.start;
-          if (Math.abs(newStart - (o2.start + o2.duration)) < 0.15) newStart = o2.start + o2.duration;
+          if (Math.abs(newStart - o2.start) < 0.15) { newStart = o2.start; snapTo = o2.start; }
+          if (Math.abs(newStart - (o2.start + o2.duration)) < 0.15) { newStart = o2.start + o2.duration; snapTo = o2.start + o2.duration; }
         }
+        setSnapAt(snapTo);
         onPatchClip(drag.id, { start: newStart });
       } else if (drag.mode === 'left') {
         const newStart = snapTime(clamp(o.start + dx, 0, o.start + o.duration - 0.1));
+        setSnapAt(snapCandidateRef.current);
         const d = newStart - o.start;
         onPatchClip(drag.id, { start: newStart, duration: o.duration - d, trimStart: o.trimStart + d });
       } else {
         const maxDur = o.duration + o.trimEnd;
-        onPatchClip(drag.id, { duration: clamp(snapTime(o.duration + dx), 0.1, maxDur) });
+        const next = clamp(snapTime(o.duration + dx), 0.1, maxDur);
+        setSnapAt(snapCandidateRef.current);
+        onPatchClip(drag.id, { duration: next });
       }
       return;
     }
@@ -206,33 +265,58 @@ export default function Timeline({
     // text overlay drag
     const o = drag.orig;
     if (drag.mode === 'move') {
-      onPatchText(drag.id, { start: snapTime(o.start + dx) });
+      const next = snapTime(o.start + dx);
+      setSnapAt(snapCandidateRef.current);
+      onPatchText(drag.id, { start: next });
     } else if (drag.mode === 'left') {
       const newStart = snapTime(clamp(o.start + dx, 0, o.start + o.duration - 0.1));
+      setSnapAt(snapCandidateRef.current);
       const d = newStart - o.start;
       onPatchText(drag.id, { start: newStart, duration: o.duration - d });
     } else {
-      onPatchText(drag.id, { duration: clamp(snapTime(o.duration + dx), 0.1, totalSeconds) });
+      const next = clamp(snapTime(o.duration + dx), 0.1, totalSeconds);
+      setSnapAt(snapCandidateRef.current);
+      onPatchText(drag.id, { duration: next });
     }
   };
 
   const endDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (dragRef.current) {
       setDropTrackId(null);
+      setSnapAt(null);
       dragRef.current = null;
       try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already released */ }
     }
+  };
+
+  const onFadeKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>, clip: Clip, edge: 'in' | 'out') => {
+    const current = edge === 'in' ? clip.volumeFadeIn : clip.volumeFadeOut;
+    if (e.key === 'Home') {
+      e.preventDefault();
+      onPatchClip(clip.id, edge === 'in' ? { volumeFadeIn: 0 } : { volumeFadeOut: 0 });
+      return;
+    }
+    const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    const step = (e.shiftKey ? 0.5 : 0.1) * dir * (edge === 'in' ? 1 : -1);
+    const next = clamp(current + step, 0, clip.duration);
+    onPatchClip(clip.id, edge === 'in' ? { volumeFadeIn: next } : { volumeFadeOut: next });
   };
 
   const renderClip = (clip: Clip) => {
     const assetKind = assetKindById[clip.assetId];
     const kind = assetKind ?? 'video';
     const selected = selectedIds.includes(clip.id);
+    const clipWidth = Math.max(24, clip.duration * pxPerSec);
+    const audioCapable = kind === 'audio' || kind === 'video';
+    const fadeInPct = clip.duration > 0 ? clamp(clip.volumeFadeIn / clip.duration, 0, 1) * 100 : 0;
+    const fadeOutPct = clip.duration > 0 ? clamp(clip.volumeFadeOut / clip.duration, 0, 1) * 100 : 0;
     return (
       <div
         key={clip.id}
         className={`clip kind-${kind}${selected ? ' selected' : ''}`}
-        style={{ left: clip.start * pxPerSec, width: Math.max(24, clip.duration * pxPerSec) }}
+        style={{ left: clip.start * pxPerSec, width: clipWidth }}
         title={`${clip.name} · ${clip.duration.toFixed(2)}s`}
         onPointerDown={(e) => {
           onSelect({ type: 'clip', id: clip.id }, e.shiftKey);
@@ -254,8 +338,37 @@ export default function Timeline({
             ))}
           </span>
         )}
+        {audioCapable && clipWidth > 48 && (
+          <>
+            {fadeInPct > 0 && <span className="clip-fade left" style={{ width: `${fadeInPct}%` }} aria-hidden="true" />}
+            {fadeOutPct > 0 && <span className="clip-fade right" style={{ width: `${fadeOutPct}%` }} aria-hidden="true" />}
+            <button
+              type="button"
+              className="fade-handle in"
+              style={{ left: `${fadeInPct}%` }}
+              title={`Audio fade in ${clip.volumeFadeIn.toFixed(1)}s — drag or use arrow keys`}
+              aria-label={`Audio fade in ${clip.volumeFadeIn.toFixed(1)} seconds`}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                startDrag(e, { kind: 'fade', id: clip.id, edge: 'in', startClientX: e.clientX, orig: clip.volumeFadeIn, duration: clip.duration });
+              }}
+              onKeyDown={(e) => onFadeKeyDown(e, clip, 'in')}
+            />
+            <button
+              type="button"
+              className="fade-handle out"
+              style={{ left: `${100 - fadeOutPct}%` }}
+              title={`Audio fade out ${clip.volumeFadeOut.toFixed(1)}s — drag or use arrow keys`}
+              aria-label={`Audio fade out ${clip.volumeFadeOut.toFixed(1)} seconds`}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                startDrag(e, { kind: 'fade', id: clip.id, edge: 'out', startClientX: e.clientX, orig: clip.volumeFadeOut, duration: clip.duration });
+              }}
+              onKeyDown={(e) => onFadeKeyDown(e, clip, 'out')}
+            />
+          </>
+        )}
         <span className="clip-meta">{clip.duration.toFixed(1)}s · {clip.speed.toFixed(2)}× {clip.muted ? '· muted' : ''}</span>
-        {(clip.transitionIn !== 'none' || clip.transitionOut !== 'none') && <span className="clip-badge">transition</span>}
         {(clip.keyframes?.volume?.length || clip.keyframes?.opacity?.length) ? <span className="keyframe-dots" aria-label="Has keyframes">◆</span> : null}
         <div className="trim right" data-trim="right" />
       </div>
@@ -285,10 +398,77 @@ export default function Timeline({
     );
   };
 
+  const cycleTransition = (clip: Clip) => {
+    const idx = TRANSITION_CYCLE.indexOf(clip.transitionIn);
+    onPatchClip(clip.id, { transitionIn: TRANSITION_CYCLE[(idx + 1) % TRANSITION_CYCLE.length] });
+  };
+
+  // Honest activity level (clip volume × fades at the playhead), not real metering.
+  const audioLevel = useMemo(() => {
+    if (!playing) return 0;
+    let level = 0;
+    for (const c of clips) {
+      if (currentTime < c.start || currentTime >= c.start + c.duration) continue;
+      if (c.muted || trackSettings[c.trackId]?.muted) continue;
+      const elapsed = currentTime - c.start;
+      const remaining = c.duration - elapsed;
+      let v = c.volume;
+      if (c.volumeFadeIn > 0) v *= Math.min(1, Math.max(0, elapsed / c.volumeFadeIn));
+      if (c.volumeFadeOut > 0) v *= Math.min(1, Math.max(0, remaining / c.volumeFadeOut));
+      level = Math.max(level, v);
+    }
+    return Math.round(level * 100);
+  }, [playing, currentTime, clips, trackSettings]);
+
   const empty = clips.length === 0 && texts.length === 0;
+  const snapLineAt = snapAt ?? (dropHint?.snapped ? dropHint.time : null);
 
   return (
     <section className="timeline" aria-label="Timeline">
+      <div
+        className="panel-resize timeline-resize"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize timeline"
+        aria-valuemin={TIMELINE_MIN}
+        aria-valuemax={TIMELINE_MAX}
+        aria-valuenow={Math.round(timelineHeight)}
+        tabIndex={0}
+        title="Drag to resize the timeline · double-click to reset"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          resizeRef.current = { startY: e.clientY, startHeight: timelineHeight };
+        }}
+        onPointerMove={(e) => {
+          const r = resizeRef.current;
+          if (!r) return;
+          setTimelineHeight(clamp(r.startHeight - (e.clientY - r.startY), TIMELINE_MIN, TIMELINE_MAX));
+        }}
+        onPointerUp={(e) => {
+          const r = resizeRef.current;
+          if (!r) return;
+          resizeRef.current = null;
+          const value = clamp(r.startHeight - (e.clientY - r.startY), TIMELINE_MIN, TIMELINE_MAX);
+          setTimelineHeight(value);
+          persistSize(TIMELINE_KEY, value);
+          try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+        }}
+        onPointerCancel={() => { resizeRef.current = null; }}
+        onDoubleClick={() => { setTimelineHeight(TIMELINE_DEFAULT); persistSize(TIMELINE_KEY, TIMELINE_DEFAULT); }}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 48 : 16;
+          let next: number | null = null;
+          if (e.key === 'ArrowUp') next = timelineHeight + step;
+          else if (e.key === 'ArrowDown') next = timelineHeight - step;
+          else if (e.key === 'Home') next = TIMELINE_DEFAULT;
+          if (next === null) return;
+          e.preventDefault();
+          const value = clamp(next, TIMELINE_MIN, TIMELINE_MAX);
+          setTimelineHeight(value);
+          persistSize(TIMELINE_KEY, value);
+        }}
+      />
       <div className="timeline-head">
         <div className="timeline-title">Timeline</div>
         <div className="timeline-tools">
@@ -304,6 +484,15 @@ export default function Timeline({
           <button className="timeline-tool" onClick={onSetInPoint} title="Set in point at playhead">I</button>
           <button className="timeline-tool" onClick={onSetOutPoint} title="Set out point at playhead">O</button>
           {(inPoint !== null || outPoint !== null) && <button className="timeline-tool" onClick={onClearRange} title="Clear in and out points">Clear range</button>}
+        </div>
+        <div
+          className={`audio-activity${playing ? ' playing' : ''}${audioLevel === 0 ? ' silent' : ''}`}
+          style={{ '--level': audioLevel } as CSSProperties}
+          role="img"
+          aria-label="Audio activity indicator, estimated from clip volume and fades"
+          title="Audio activity (estimated from clip volume and fades — not a live meter)"
+        >
+          {[0, 1, 2, 3, 4].map((i) => <span key={i} aria-hidden="true" />)}
         </div>
         <div className="zoom">
           <span aria-hidden="true">−</span>
@@ -384,28 +573,64 @@ export default function Timeline({
                   e.preventDefault();
                   e.dataTransfer.dropEffect = 'copy';
                   setDropTrackId(track.id);
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const raw = clamp((e.clientX - rect.left) / pxPerSec, 0, totalSeconds);
+                  const snapped = snapTime(raw);
+                  const isSnapped = snapEnabled && Math.abs(snapped - raw) > 0.01;
+                  const time = isSnapped ? snapped : raw;
+                  setDropHint((prev) => (prev && prev.trackId === track.id && Math.abs(prev.time - time) < 0.001 && prev.snapped === isSnapped
+                    ? prev
+                    : { trackId: track.id, time, snapped: isSnapped }));
                 }}
                 onDragLeave={(e) => {
-                  if (e.currentTarget === e.target) setDropTrackId((id) => (id === track.id ? null : id));
+                  if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                  setDropHint((hint) => (hint?.trackId === track.id ? null : hint));
+                  setDropTrackId((id) => (id === track.id ? null : id));
                 }}
                 onDrop={(e: ReactDragEvent<HTMLDivElement>) => {
                   e.preventDefault();
                   setDropTrackId(null);
+                  setDropHint(null);
                   const assetId = e.dataTransfer.getData('application/x-clipforge-asset');
                   if (!assetId) return;
                   const rect = e.currentTarget.getBoundingClientRect();
-                  const time = clamp((e.clientX - rect.left) / pxPerSec, 0, totalSeconds);
-                  onDropAsset(assetId, track.id, time);
+                  const raw = clamp((e.clientX - rect.left) / pxPerSec, 0, totalSeconds);
+                  onDropAsset(assetId, track.id, snapTime(raw));
                 }}
               >
+                {dropHint?.trackId === track.id && (
+                  <div className={`drop-ghost${dropHint.snapped ? ' snapped' : ''}`} style={{ left: dropHint.time * pxPerSec }} aria-hidden="true">
+                    <span>{dropHint.snapped ? 'snap' : 'drop'}</span>
+                  </div>
+                )}
                 {track.kind === 'text'
                   ? texts.map(renderText)
-                  : clipsInLane(track.id).map(renderClip)}
+                  : (
+                    <>
+                      {clipsInLane(track.id).map(renderClip)}
+                      {clipsInLane(track.id)
+                        .filter((clip) => assetKindById[clip.assetId] !== 'audio' && (clip.transitionIn !== 'none' || selectedIds.includes(clip.id)))
+                        .map((clip) => (
+                          <button
+                            key={`transition-${clip.id}`}
+                            type="button"
+                            className={`transition-badge${clip.transitionIn === 'none' ? ' empty' : ''}`}
+                            style={{ left: Math.max(4, clip.start * pxPerSec) }}
+                            onClick={(e) => { e.stopPropagation(); cycleTransition(clip); }}
+                            title={`Transition in: ${TRANSITION_LABEL[clip.transitionIn]} — click to cycle`}
+                            aria-label={`Transition into ${clip.name}: ${TRANSITION_LABEL[clip.transitionIn]}. Activate to cycle.`}
+                          >
+                            {clip.transitionIn === 'none' ? '+' : TRANSITION_LABEL[clip.transitionIn]}
+                          </button>
+                        ))}
+                    </>
+                  )}
               </div>
             </div>
           ))}
 
           {empty && <div className="timeline-empty">Add media from the left panel to start your timeline.</div>}
+          {snapLineAt !== null && <div className="snap-line" style={{ left: 56 + snapLineAt * pxPerSec }} aria-hidden="true" />}
           <div className="playhead" style={{ left: 56 + currentTime * pxPerSec }} />
         </div>
       </div>

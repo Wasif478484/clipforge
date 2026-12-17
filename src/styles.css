@@ -935,3 +935,165 @@ input[type="checkbox"] { accent-color: var(--accent); }
 @keyframes fade-in-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
 .fade-in-up { animation: fade-in-up 0.4s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .fade-in-up { animation: none; } }
+
+/* ═══ Timeline pro controls, stage gizmo & resizable panels ═════════════════ */
+
+/* ── Stage direct manipulation ──────────────────────────────────────────── */
+.stage-frame { overflow: visible; }
+.stage-frame canvas { border-radius: inherit; }
+.stage-gizmo { position: absolute; inset: 0; z-index: 3; pointer-events: none; touch-action: none; }
+.stage-box {
+  position: absolute; border: 1.5px solid var(--accent); border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 0 0 4px var(--accent-soft);
+  cursor: move; pointer-events: auto; touch-action: none;
+}
+.stage-box.clip { border-style: solid; }
+.stage-box.text {
+  border-style: dashed; padding: 2px 5px; white-space: pre;
+  transform: translate(-50%, -50%);
+}
+.stage-text-measure { display: block; visibility: hidden; font-weight: 800; line-height: 1.18; }
+.stage-box:focus-visible, .stage-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.stage-handle {
+  position: absolute; width: 11px; height: 11px; padding: 0;
+  border: 1.5px solid var(--accent); border-radius: 2px;
+  background: var(--surface-1); cursor: nwse-resize; pointer-events: auto; touch-action: none;
+}
+.stage-handle.corner.tl { left: 0; top: 0; transform: translate(-50%, -50%); cursor: nwse-resize; }
+.stage-handle.corner.tr { right: 0; top: 0; transform: translate(50%, -50%); cursor: nesw-resize; }
+.stage-handle.corner.bl { left: 0; bottom: 0; transform: translate(-50%, 50%); cursor: nesw-resize; }
+.stage-handle.corner.br { right: 0; bottom: 0; transform: translate(50%, 50%); cursor: nwse-resize; }
+.stage-handle.rotate {
+  left: 50%; top: -26px; transform: translate(-50%, -50%);
+  width: 13px; height: 13px; border-radius: 50%; cursor: grab;
+}
+.stage-handle.rotate::after {
+  content: ''; position: absolute; left: 50%; top: 100%;
+  width: 1.5px; height: 16px; background: var(--accent); transform: translateX(-50%);
+}
+.stage-handle.rotate:active { cursor: grabbing; }
+
+/* ── Timeline surface ───────────────────────────────────────────────────── */
+.timeline {
+  height: var(--timeline-h, 240px);
+  flex: 0 0 var(--timeline-h, 240px);
+  position: relative;
+  z-index: 2;
+}
+.timeline-head { min-height: 46px; flex-wrap: wrap; row-gap: 6px; }
+
+/* Asset drop ghost + magnetic snap line */
+.drop-ghost {
+  position: absolute; top: 4px; bottom: 4px; width: 96px; max-width: 45%;
+  border: 1.5px dashed var(--accent); border-radius: 8px;
+  background: var(--accent-soft); pointer-events: none; z-index: 9;
+  padding: 2px 5px; overflow: hidden;
+}
+.drop-ghost span {
+  font-size: 9px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: 0.08em; color: var(--accent);
+}
+.drop-ghost.snapped { border-style: solid; box-shadow: 0 0 16px var(--accent-soft); }
+.snap-line {
+  position: absolute; top: 0; bottom: 0; width: 1px;
+  background: var(--accent); box-shadow: 0 0 8px var(--accent);
+  pointer-events: none; z-index: 9;
+}
+.snap-line::before {
+  content: ''; position: absolute; top: 0; left: -3.5px;
+  border: 4px solid transparent; border-top-color: var(--accent);
+}
+
+/* Audio fade ramps + handles */
+.clip-fade {
+  position: absolute; top: 0; bottom: 0; z-index: 1;
+  background: rgba(0, 0, 0, 0.42); pointer-events: none;
+}
+.clip-fade.left { left: 0; clip-path: polygon(0 0, 100% 100%, 0 100%); }
+.clip-fade.right { right: 0; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.fade-handle {
+  position: absolute; top: 2px; width: 9px; height: 9px; padding: 0;
+  transform: translateX(-50%); border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.55); background: var(--accent);
+  z-index: 3; cursor: ew-resize; opacity: 0.85;
+  transition: opacity var(--ease), scale var(--ease);
+}
+.fade-handle:hover, .fade-handle:focus-visible { opacity: 1; scale: 1.3; }
+
+/* Transition badge between adjacent clips */
+.transition-badge {
+  position: absolute; top: 2px; transform: translateX(-50%);
+  z-index: 12; border: 1px solid var(--hairline-strong); border-radius: 999px;
+  background: var(--surface-4); color: var(--ink);
+  font-size: 8.5px; font-weight: 800; letter-spacing: 0.04em;
+  padding: 1px 6px; cursor: pointer; white-space: nowrap;
+}
+.transition-badge:hover { border-color: var(--accent); color: var(--accent-hover); }
+.transition-badge.empty { opacity: 0.55; border-style: dashed; }
+.transition-badge.empty:hover { opacity: 1; }
+
+/* Audio activity (honest estimate from clip volume + fades, not real metering) */
+.audio-activity {
+  display: flex; align-items: flex-end; gap: 2px;
+  width: 26px; height: 16px; flex: none;
+}
+.audio-activity span {
+  flex: 1; min-height: 2px; border-radius: 1px;
+  background: var(--accent); opacity: 0.8; transform-origin: bottom;
+  height: calc(2px + var(--level, 0) * 0.12px);
+}
+.audio-activity.silent span { opacity: 0.3; }
+.audio-activity.playing span { animation: audio-pulse 0.72s ease-in-out infinite alternate; }
+.audio-activity.playing span:nth-child(2) { animation-duration: 0.58s; animation-delay: -0.2s; }
+.audio-activity.playing span:nth-child(3) { animation-duration: 0.86s; animation-delay: -0.45s; }
+.audio-activity.playing span:nth-child(4) { animation-duration: 0.64s; animation-delay: -0.1s; }
+.audio-activity.playing span:nth-child(5) { animation-duration: 0.78s; animation-delay: -0.32s; }
+@keyframes audio-pulse { from { transform: scaleY(0.35); } to { transform: scaleY(1); } }
+
+/* ── Resizable workspace panels ─────────────────────────────────────────── */
+.media-panel, .inspector {
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.panel-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.panel-resize {
+  position: absolute; z-index: 20; touch-action: none;
+  background: transparent;
+}
+.panel-resize::before {
+  content: ''; position: absolute; background: var(--hairline-strong);
+  transition: background var(--ease), box-shadow var(--ease);
+}
+.panel-resize:hover::before, .panel-resize:focus-visible::before { background: var(--accent); box-shadow: 0 0 8px var(--accent-soft); }
+.panel-resize:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.media-resize { top: 0; bottom: 0; right: 0; width: 7px; cursor: col-resize; }
+.inspector-resize { top: 0; bottom: 0; left: 0; width: 7px; cursor: col-resize; }
+.timeline-resize { top: -3px; left: 0; right: 0; height: 7px; cursor: row-resize; }
+.media-resize::before, .inspector-resize::before { top: 0; bottom: 0; left: 50%; width: 1px; transform: translateX(-50%); }
+.timeline-resize::before { left: 0; right: 0; top: 50%; height: 1px; transform: translateY(-50%); }
+
+/* Speed note under the Inspector slider */
+.speed-note { color: var(--ink-subtle); font-size: 10.5px; font-variant-numeric: tabular-nums; line-height: 1.4; }
+
+/* Responsive: the stored widths are capped by the viewport, never force overflow */
+@media (min-width: 721px) {
+  .workspace {
+    grid-template-columns:
+      clamp(190px, var(--panel-w), 36vw)
+      minmax(0, 1fr)
+      clamp(210px, var(--inspector-w), 42vw);
+  }
+  /* Collapsed panels unmount, so the grid must drop their column too. */
+  .workspace.media-collapsed {
+    grid-template-columns: minmax(0, 1fr) clamp(210px, var(--inspector-w), 42vw);
+  }
+  .workspace.inspector-collapsed {
+    grid-template-columns: clamp(190px, var(--panel-w), 36vw) minmax(0, 1fr);
+  }
+  .workspace.media-collapsed.inspector-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .media-resize, .inspector-resize { display: none; }
+}

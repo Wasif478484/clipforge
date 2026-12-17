@@ -1,6 +1,27 @@
+import { useEffect, useRef, useState } from 'react';
 import type { MediaAsset, MediaKind } from '../types';
-import { formatClock } from '../util';
+import { clamp, formatClock } from '../util';
 import { FilmIcon, MusicIcon, ImageIcon, PlusIcon, UploadIcon, SparklesIcon, ImagePlusIcon } from '../icons';
+
+/* Persisted panel width. The CSS var is set on <html> so .workspace picks it up. */
+const MEDIA_VAR = '--panel-w';
+const MEDIA_KEY = 'clipforge-layout-media-width';
+const MEDIA_DEFAULT = 292;
+const MEDIA_MIN = 200;
+const MEDIA_MAX = 520;
+
+const readStoredWidth = (): number => {
+  try {
+    const raw = Number(localStorage.getItem(MEDIA_KEY));
+    return Number.isFinite(raw) && raw >= MEDIA_MIN && raw <= MEDIA_MAX ? raw : MEDIA_DEFAULT;
+  } catch {
+    return MEDIA_DEFAULT;
+  }
+};
+
+const persistWidth = (value: number) => {
+  try { localStorage.setItem(MEDIA_KEY, String(value)); } catch { /* storage unavailable */ }
+};
 interface Props {
   assets: MediaAsset[];
   onImportFiles: (files: FileList | File[]) => void;
@@ -36,8 +57,15 @@ export default function MediaPanel({
   onDeleteAsset,
   generatingSample,
 }: Props) {
+  const [width, setWidth] = useState(readStoredWidth);
+  const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  useEffect(() => {
+    document.documentElement.style.setProperty(MEDIA_VAR, `${width}px`);
+  }, [width]);
+
   return (
     <aside className="panel media-panel" aria-label="Media browser">
+      <div className="panel-scroll">
       <div className="panel-section">
         <h2 className="panel-title">
           Media
@@ -114,6 +142,51 @@ export default function MediaPanel({
         ClipForge is free and open source (MIT). Independent project — not affiliated with or endorsed by CapCut or ByteDance.
         All media stays on your device; nothing is uploaded.
       </div>
+      </div>
+      <div
+        className="panel-resize media-resize"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize media panel"
+        aria-valuemin={MEDIA_MIN}
+        aria-valuemax={MEDIA_MAX}
+        aria-valuenow={Math.round(width)}
+        tabIndex={0}
+        title="Drag to resize the media panel · double-click to reset"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          resizeRef.current = { startX: e.clientX, startWidth: width };
+        }}
+        onPointerMove={(e) => {
+          const r = resizeRef.current;
+          if (!r) return;
+          setWidth(clamp(r.startWidth + (e.clientX - r.startX), MEDIA_MIN, MEDIA_MAX));
+        }}
+        onPointerUp={(e) => {
+          const r = resizeRef.current;
+          if (!r) return;
+          resizeRef.current = null;
+          const value = clamp(r.startWidth + (e.clientX - r.startX), MEDIA_MIN, MEDIA_MAX);
+          setWidth(value);
+          persistWidth(value);
+          try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+        }}
+        onPointerCancel={() => { resizeRef.current = null; }}
+        onDoubleClick={() => { setWidth(MEDIA_DEFAULT); persistWidth(MEDIA_DEFAULT); }}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 48 : 16;
+          let next: number | null = null;
+          if (e.key === 'ArrowRight') next = width + step;
+          else if (e.key === 'ArrowLeft') next = width - step;
+          else if (e.key === 'Home') next = MEDIA_DEFAULT;
+          if (next === null) return;
+          e.preventDefault();
+          const value = clamp(next, MEDIA_MIN, MEDIA_MAX);
+          setWidth(value);
+          persistWidth(value);
+        }}
+      />
     </aside>
   );
 }

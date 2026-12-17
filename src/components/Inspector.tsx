@@ -1,7 +1,28 @@
 import type { Clip, Selection, TextOverlay } from '../types';
 import { InfoIcon, ScissorsIcon, TrashIcon } from '../icons';
 import { DEFAULT_FILTER } from '../types';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { clamp } from '../util';
+
+/* Persisted inspector width. The CSS var is set on <html> so .workspace picks it up. */
+const INSPECTOR_VAR = '--inspector-w';
+const INSPECTOR_KEY = 'clipforge-layout-inspector-width';
+const INSPECTOR_DEFAULT = 304;
+const INSPECTOR_MIN = 220;
+const INSPECTOR_MAX = 560;
+
+const readStoredWidth = (): number => {
+  try {
+    const raw = Number(localStorage.getItem(INSPECTOR_KEY));
+    return Number.isFinite(raw) && raw >= INSPECTOR_MIN && raw <= INSPECTOR_MAX ? raw : INSPECTOR_DEFAULT;
+  } catch {
+    return INSPECTOR_DEFAULT;
+  }
+};
+
+const persistWidth = (value: number) => {
+  try { localStorage.setItem(INSPECTOR_KEY, String(value)); } catch { /* storage unavailable */ }
+};
 
 interface Props {
   selection: Selection;
@@ -36,8 +57,15 @@ export default function Inspector({
   onSplit,
 }: Props) {
   const [activeTab, setActiveTab] = useState<'transform' | 'audio' | 'color' | 'transitions' | 'keyframes' | 'captions'>('transform');
+  const [width, setWidth] = useState(readStoredWidth);
+  const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  useEffect(() => {
+    document.documentElement.style.setProperty(INSPECTOR_VAR, `${width}px`);
+  }, [width]);
+
   return (
     <aside className="panel inspector">
+      <div className="panel-scroll">
       <div className="panel-section">
         <h2 className="panel-title">Inspector</h2>
         <div className="inspector-tabs" role="tablist" aria-label="Inspector sections">
@@ -243,8 +271,11 @@ export default function Inspector({
             )}
             <div className="field">
               <label>Speed — {clip.speed.toFixed(2)}×</label>
-              <input type="range" min={0.25} max={2} step={0.25} value={clip.speed}
+              <input type="range" min={0.25} max={4} step={0.25} value={clip.speed}
                 onChange={(e) => onSpeedChange(clip.id, Number(e.target.value))} />
+              <span className="muted-note speed-note">
+                Timeline width {clip.duration.toFixed(2)}s · source span {(clip.duration * clip.speed).toFixed(2)}s at {clip.speed.toFixed(2)}×
+              </span>
             </div>
             <div className="field-group-title">Keyframes</div>
             <div className="field-row">
@@ -481,6 +512,51 @@ export default function Inspector({
           </>
         )}
       </div>
+      </div>
+      <div
+        className="panel-resize inspector-resize"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize inspector panel"
+        aria-valuemin={INSPECTOR_MIN}
+        aria-valuemax={INSPECTOR_MAX}
+        aria-valuenow={Math.round(width)}
+        tabIndex={0}
+        title="Drag to resize the inspector · double-click to reset"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          resizeRef.current = { startX: e.clientX, startWidth: width };
+        }}
+        onPointerMove={(e) => {
+          const r = resizeRef.current;
+          if (!r) return;
+          setWidth(clamp(r.startWidth - (e.clientX - r.startX), INSPECTOR_MIN, INSPECTOR_MAX));
+        }}
+        onPointerUp={(e) => {
+          const r = resizeRef.current;
+          if (!r) return;
+          resizeRef.current = null;
+          const value = clamp(r.startWidth - (e.clientX - r.startX), INSPECTOR_MIN, INSPECTOR_MAX);
+          setWidth(value);
+          persistWidth(value);
+          try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+        }}
+        onPointerCancel={() => { resizeRef.current = null; }}
+        onDoubleClick={() => { setWidth(INSPECTOR_DEFAULT); persistWidth(INSPECTOR_DEFAULT); }}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 48 : 16;
+          let next: number | null = null;
+          if (e.key === 'ArrowLeft') next = width + step;
+          else if (e.key === 'ArrowRight') next = width - step;
+          else if (e.key === 'Home') next = INSPECTOR_DEFAULT;
+          if (next === null) return;
+          e.preventDefault();
+          const value = clamp(next, INSPECTOR_MIN, INSPECTOR_MAX);
+          setWidth(value);
+          persistWidth(value);
+        }}
+      />
     </aside>
   );
 }
