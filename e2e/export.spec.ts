@@ -1,12 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { openStudio } from './studio';
 
 test('MP4 export runs the offline WebCodecs path and downloads a playable file', async ({ page }) => {
   test.setTimeout(300_000);
-  await page.goto('/');
-  await page.getByRole('button', { name: /open the studio/i }).first().click();
-  // AuthGate (configured Supabase deployments) shows a login gate first.
-  const localMode = page.getByRole('button', { name: /continue without an account/i });
-  if (await localMode.isVisible().catch(() => false)) await localMode.click();
+  await openStudio(page);
 
   // ~6 s sample clip, then put it on the timeline.
   await page.getByRole('button', { name: /sample video/i }).click();
@@ -15,7 +12,9 @@ test('MP4 export runs the offline WebCodecs path and downloads a playable file',
   await add.click();
 
   // Choose MP4 and start.
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const exportButton = page.getByRole('button', { name: 'Export', exact: true });
+  await expect(exportButton).toBeEnabled();
+  await exportButton.click();
   await page.getByLabel('Format').selectOption('mp4');
   await page.getByRole('button', { name: 'Start export' }).click();
 
