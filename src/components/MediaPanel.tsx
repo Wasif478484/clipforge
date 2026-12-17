@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MediaAsset, MediaKind } from '../types';
+import type { Clip, MediaAsset, MediaKind } from '../types';
 import { clamp, formatClock } from '../util';
 import { FilmIcon, MusicIcon, ImageIcon, PlusIcon, UploadIcon, SparklesIcon, ImagePlusIcon } from '../icons';
+import RecorderModal from './RecorderModal';
 
 /* Persisted panel width. The CSS var is set on <html> so .workspace picks it up. */
 const MEDIA_VAR = '--panel-w';
@@ -48,6 +49,11 @@ interface Props {
   generatingSample: boolean;
   recordingVoiceover: boolean;
   onToggleVoiceover: () => void;
+  /** A finished screen/webcam take; the caller adds it and places the clip. */
+  onRecorded: (asset: MediaAsset, clip: Clip) => void;
+  /** Timeline playhead at the moment the take finishes. */
+  playhead: () => number;
+  showToast: (message: string) => void;
 }
 
 export default function MediaPanel({
@@ -60,10 +66,14 @@ export default function MediaPanel({
   generatingSample,
   recordingVoiceover,
   onToggleVoiceover,
+  onRecorded,
+  playhead,
+  showToast,
 }: Props) {
   const [width, setWidth] = useState(readStoredWidth);
   const [kindFilter, setKindFilter] = useState<'all' | MediaKind>('all');
   const [query, setQuery] = useState('');
+  const [recorderOpen, setRecorderOpen] = useState(false);
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
   useEffect(() => {
     document.documentElement.style.setProperty(MEDIA_VAR, `${width}px`);
@@ -113,6 +123,13 @@ export default function MediaPanel({
           <button className={`btn small ${recordingVoiceover ? 'danger' : 'ghost'}`} style={{ flex: 1 }} onClick={onToggleVoiceover} aria-pressed={recordingVoiceover}>
             <MusicIcon size={15} />
             {recordingVoiceover ? 'Stop recording' : 'Record voiceover'}
+          </button>
+        </div>
+
+        <div className="sample-row">
+          <button className="btn ghost small" style={{ flex: 1 }} onClick={() => setRecorderOpen(true)}>
+            <FilmIcon size={15} />
+            Record screen
           </button>
         </div>
 
@@ -233,6 +250,9 @@ export default function MediaPanel({
           persistWidth(value);
         }}
       />
+      {recorderOpen && (
+        <RecorderModal onClose={() => setRecorderOpen(false)} onRecorded={onRecorded} playhead={playhead} showToast={showToast} />
+      )}
     </aside>
   );
 }

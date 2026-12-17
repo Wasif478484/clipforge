@@ -1142,3 +1142,27 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 .shortcut-grid dt, .shortcut-grid dd { margin: 0; }
 .shortcut-grid dd { color: var(--ink-muted); font-size: 12px; }
+
+/* Recorder modal + quick exports */
+.recorder-modal { width: min(560px, 100%); }
+.recorder-source-row { display: flex; gap: 6px; margin-bottom: 12px; }
+.recorder-preview {
+  display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain;
+  background: var(--canvas); border: 1px solid var(--hairline-strong); border-radius: var(--r-md);
+}
+.recorder-status {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 10px; color: var(--ink-muted); font-size: 12px;
+}
+.recorder-timer {
+  display: inline-flex; align-items: center; color: var(--ink);
+  font-family: ui-monospace, Menlo, monospace; font-size: 14px; font-variant-numeric: tabular-nums;
+}
+.recorder-dot { width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--red); animation: recorder-pulse 1.2s ease-in-out infinite; }
+@keyframes recorder-pulse { 50% { opacity: 0.35; } }
+.export-quick {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--hairline);
+}
+.export-quick-note { flex-basis: 100%; color: var(--ink-subtle); font-size: 11px; }
+@media (prefers-reduced-motion: reduce) { .recorder-dot { animation: none; } }

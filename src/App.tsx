@@ -27,6 +27,7 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useProjectPersistence } from './hooks/useProjectPersistence';
 import { createAdjustmentClip, freezeFrameClip } from './lib/render';
 import { reframeSelectedClip } from './lib/reframe';
+import { exportStagePng, exportTimelineAudio, exportTimelineGif } from './lib/exporter';
 
 export default function App() {
   const { assets, clips, texts, projectName, aspect, selection, setAssets, setClips, setTexts, setProjectName, setAspect, setSelection } = useEditorStore();
@@ -208,12 +209,18 @@ export default function App() {
         onAddAdjustment={() => setClips((prev) => [...prev, createAdjustmentClip({ start: playback.currentTime, duration: Math.max(1, duration - playback.currentTime) })])}
         onApplyTemplate={actions.applyTemplate}
         onReframe={() => void reframeSelectedClip({ clip: actions.selectedClip, assets, setAspect, onChangeClip: actions.patchClip, showToast })}
+        multiExport={{
+          onPng: () => exportStagePng(canvasRef.current, projectName),
+          onAudio: (format) => void exportTimelineAudio({ stateRef, projectName, format, showToast }),
+          onGif: () => void exportTimelineGif({ width: canvasRef.current?.width ?? 1280, height: canvasRef.current?.height ?? 720, mediaEls: mediaEls.current, stateRef, frameOptions: playback.frameOptions, projectName, showToast, onProgress: setExportProgress, cancelledRef: exportCancelledRef, onDone: () => playback.drawAndSync(currentTimeRef.current, false) }),
+        }}
       />
       <main className={`workspace${collapsedPanels.media ? ' media-collapsed' : ''}${collapsedPanels.inspector ? ' inspector-collapsed' : ''}`}>
         {!collapsedPanels.media && <MediaPanel assets={assets} onImportFiles={media.handleImportFiles}
           onGenerateSampleVideo={media.handleGenerateSampleVideo} onGenerateSampleImage={media.handleGenerateSampleImage}
           onAddToTimeline={actions.handleAddToTimeline} onDeleteAsset={media.handleDeleteAsset} generatingSample={media.generatingSample}
-          recordingVoiceover={actions.voiceoverRecording} onToggleVoiceover={() => void actions.handleToggleVoiceover()} />}
+          recordingVoiceover={actions.voiceoverRecording} onToggleVoiceover={() => void actions.handleToggleVoiceover()}
+          playhead={() => currentTimeRef.current} showToast={showToast} onRecorded={(asset, clip) => { media.addAssets([asset]); setClips((prev) => [...prev, clip]); }} />}
         <Stage ref={canvasRef} aspect={aspect} playing={playing} currentTime={currentTime} duration={duration}
           onTogglePlay={togglePlay} onSeekStart={() => seek(0)} hasContent={hasContent}
           selection={selection} clip={actions.selectedClip} text={actions.selectedText}

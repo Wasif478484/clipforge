@@ -4,6 +4,7 @@ import { Logo, TypeIcon } from '../icons';
 import { useEffect, useRef, useState } from 'react';
 import type { StorageDiagnostics } from '../lib/storage';
 import { formatBytes } from '../lib/storage';
+import { isFfmpegLoaded } from '../lib/exporter';
 import ExportLoader from './ExportLoader';
 
 interface Props {
@@ -37,6 +38,12 @@ interface Props {
   onAddAdjustment?: () => void;
   onApplyTemplate?: (template: VideoTemplate) => void;
   onReframe?: () => void;
+  /** Side exports offered next to the video export dialog. */
+  multiExport?: {
+    onPng: () => void;
+    onAudio: (format: 'wav' | 'mp3') => void;
+    onGif: () => void;
+  };
 }
 
 export type ExportQuality = '720p' | '1080p' | '4K';
@@ -77,7 +84,7 @@ export default function TopBar({
   onCancelExport, onAddText, onAddSticker, onHome, onUndo, onRedo, onSaveProject, onSaveToRecent,
   onLoadProject, exportProgress, mp4Busy, canExport, defaultExportFormat = 'webm',
   storageStatus, onImportCaptions, onExportCaptions, saveState = 'saved', onCommandPalette, onShare, shareBusy = false,
-  onFreezeFrame, onAddAdjustment, onApplyTemplate, onReframe,
+  onFreezeFrame, onAddAdjustment, onApplyTemplate, onReframe, multiExport,
 }: Props) {
   const [exportFormat, setExportFormat] = useState<'webm' | 'mp4'>(defaultExportFormat);
   const [quality, setQuality] = useState<ExportQuality>('1080p');
@@ -273,6 +280,19 @@ export default function TopBar({
               <label>Bitrate<select value={bitrate} onChange={(e) => setBitrate(Number(e.target.value))}><option value={2_000_000}>Low</option><option value={8_000_000}>Medium</option><option value={16_000_000}>High</option></select></label>
               <div className="export-estimate"><strong>{quality} · {aspect}</strong><span>Estimated output depends on duration, motion, and bitrate.</span><span className="muted-note">Export runs locally on this device.</span></div>
             </div>
+            {multiExport && (
+              <div className="export-quick" role="group" aria-label="Quick exports">
+                <button className="btn ghost small" disabled={exporting} onClick={() => { setShowExport(false); multiExport.onPng(); }}>Save frame (PNG)</button>
+                <button className="btn ghost small" disabled={exporting} onClick={() => { setShowExport(false); multiExport.onAudio('wav'); }}>Audio (WAV)</button>
+                {isFfmpegLoaded() && <button className="btn ghost small" disabled={exporting} onClick={() => { setShowExport(false); multiExport.onAudio('mp3'); }}>Audio (MP3)</button>}
+                <button className="btn ghost small" disabled={exporting} onClick={() => { setShowExport(false); multiExport.onGif(); }}>Animated GIF</button>
+                <span className="export-quick-note">
+                  {isFfmpegLoaded()
+                    ? 'GIF: 12 fps, 480 px wide, first 10 s of the timeline.'
+                    : 'GIF: 12 fps, 480 px wide, first 10 s. MP3 unlocks once the FFmpeg core is loaded (first GIF export).'}
+                </span>
+              </div>
+            )}
             <div className="modal-actions"><button className="btn ghost" onClick={() => setShowExport(false)}>Cancel</button><button className="btn" onClick={startExport}>Start export</button></div>
           </section>
         </div>
