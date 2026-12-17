@@ -174,7 +174,7 @@ export default function Inspector({
             <div className="field-group-title">Audio tools</div>
             <div className="field-row">
               <div className="field">
-                <label htmlFor={fid('silence-db')}>Silence threshold (dB)</label>
+                <label htmlFor={fid('silence-db')}>Threshold (dB)</label>
                 <input id={fid('silence-db')} type="number" min={-80} max={0} step={1} value={silenceDb} style={{ fontVariantNumeric: 'tabular-nums' }}
                   onChange={(e) => setSilenceDb(num(e.target.value, silenceDb))} />
               </div>
