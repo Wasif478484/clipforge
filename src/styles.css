@@ -1,3 +1,38 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-surface-4: var(--surface-4);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-press: var(--accent-press);
+  --color-on-accent: var(--on-accent);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
+}
+
+@layer base {
+  :root {
+    --background: var(--canvas);
+    --foreground: var(--ink);
+    --border: var(--hairline);
+    --ring: var(--accent);
+  }
+  * { border-color: var(--hairline); }
+  body { background: var(--canvas); color: var(--ink); }
+}
+
 :root {
   color-scheme: dark;
 
