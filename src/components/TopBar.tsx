@@ -205,7 +205,7 @@ export default function TopBar({
         <div className="min-w-0 flex-1" />
         {onCommandPalette && (
           <Tip label="Command palette (Ctrl/Cmd+K)">
-            <Button variant="ghost" size="sm" className="font-mono" onClick={onCommandPalette} data-command-trigger>⌘K</Button>
+            <Button variant="ghost" size="sm" className="font-mono" onClick={onCommandPalette}>⌘K</Button>
           </Tip>
         )}
         <Tip label="Keyboard shortcuts (?)">

@@ -376,15 +376,6 @@
   .faq__item { padding-block: 12px; }
   .landing p, .landing li, .landing dd, .landing dt { font-size: 15px; }
 }
-@media (max-width: 760px) {
-  .auth-shell { display: block; padding: 18px; }
-  .auth-pitch { max-width: 440px; margin: 12px auto 24px; gap: 18px; }
-  .auth-pitch h2 { font-size: 2.5rem; }
-  .auth-pitch-list { display: none; }
-  .auth-card { margin-inline: auto; }
-  .auth-heading { display: block; }
-  .auth-badge { display: inline-block; margin-top: 6px; }
-}
 @media (prefers-reduced-motion: reduce) {
   .landing *, .landing *::before, .landing *::after { animation-duration: 0.001ms !important; transition: none !important; }
   .hero__pause { display: none; }

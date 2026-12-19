@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import TopBar from './components/TopBar';
 import MediaPanel from './components/MediaPanel';
 import Stage from './components/Stage';
@@ -28,6 +28,10 @@ import { useProjectPersistence } from './hooks/useProjectPersistence';
 import { createAdjustmentClip, freezeFrameClip } from './lib/render';
 import { reframeSelectedClip } from './lib/reframe';
 import { exportStagePng, exportTimelineAudio, exportTimelineGif } from './lib/exporter';
+import { toast } from 'sonner';
+import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from './components/ui/command';
+import { Toaster } from './components/ui/sonner';
+import { Button } from './components/ui/button';
 
 export default function App() {
   const { assets, clips, texts, projectName, aspect, selection, setAssets, setClips, setTexts, setProjectName, setAspect, setSelection } = useEditorStore();
@@ -37,7 +41,6 @@ export default function App() {
   const [outPoint, setOutPoint] = useState<number | null>(null);
   const [trackSettings, setTrackSettings] = useState<TrackSettingsMap>({});
   const [rippleEnabled, setRippleEnabled] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
   const [exportProgress, setExportProgress] = useState<number | null>(null);
   const [pxPerSec, setPxPerSec] = useState(45);
   const [snapEnabled, setSnapEnabled] = useState(true);
@@ -65,12 +68,7 @@ export default function App() {
   // Keep the shared snapshot outside render — callbacks read it via ref.
   useEffect(() => { stateRef.current = { assets, clips, texts, duration, trackSettings }; });
 
-  const showToast = useCallback((message: string) => setToast(message), []);
-  useEffect(() => {
-    if (!toast) return;
-    const id = window.setTimeout(() => setToast(null), 3600);
-    return () => window.clearTimeout(id);
-  }, [toast]);
+  const showToast = useCallback((message: string) => { toast(message); }, []);
 
   const audio = useAudioGraph({ stateRef, mediaEls, currentTimeRef, clips, assets });
   const playback = usePlayback({
@@ -195,7 +193,7 @@ export default function App() {
 
   return (
     <AuthGate>
-      <motion.div className="app" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.22, 0.8, 0.26, 1] }}>
+      <motion.div className="flex h-full flex-col" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.22, 0.8, 0.26, 1] }}>
       <TopBar
         projectName={projectName} onProjectNameChange={setProjectName} aspect={aspect} onAspectChange={setAspect}
         onExport={exporter.handleExport} onExportMp4={exporter.handleExportMp4} onCancelExport={exporter.cancelExport}
@@ -247,46 +245,27 @@ export default function App() {
         onTrackSettingsChange={setTrackSettings} rippleEnabled={rippleEnabled} onRippleEnabledChange={setRippleEnabled}
         onDetectBeats={() => void actions.handleDetectBeats()} onAutoCaptions={() => void actions.handleAutoCaptions()} autoCaptioning={actions.autoCaptioning}
       />}
-      <div className="workspace-dock" aria-label="Workspace panels">
-        <button className="btn ghost small" onClick={() => setCollapsedPanels((p) => ({ ...p, media: !p.media }))}>{collapsedPanels.media ? 'Show media' : 'Hide media'}</button>
-        <button className="btn ghost small" onClick={() => setCollapsedPanels((p) => ({ ...p, inspector: !p.inspector }))}>{collapsedPanels.inspector ? 'Show inspector' : 'Hide inspector'}</button>
-        <button className="btn ghost small" onClick={() => setCollapsedPanels((p) => ({ ...p, timeline: !p.timeline }))}>{collapsedPanels.timeline ? 'Show timeline' : 'Hide timeline'}</button>
+      <div className="fixed bottom-4 right-4 z-[25] flex gap-1.5" aria-label="Workspace panels">
+        <Button variant="ghost" size="sm" onClick={() => setCollapsedPanels((p) => ({ ...p, media: !p.media }))}>{collapsedPanels.media ? 'Show media' : 'Hide media'}</Button>
+        <Button variant="ghost" size="sm" onClick={() => setCollapsedPanels((p) => ({ ...p, inspector: !p.inspector }))}>{collapsedPanels.inspector ? 'Show inspector' : 'Hide inspector'}</Button>
+        <Button variant="ghost" size="sm" onClick={() => setCollapsedPanels((p) => ({ ...p, timeline: !p.timeline }))}>{collapsedPanels.timeline ? 'Show timeline' : 'Hide timeline'}</Button>
       </div>
-      <AnimatePresence>
-        {toast && (
-          <motion.div className="toast" role="status" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.25, ease: [0.22, 0.8, 0.26, 1] }}>
-            {toast}
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <AnimatePresence onExitComplete={() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-command-trigger]')?.focus(); }}>
-        {commandOpen && (
-          <motion.div className="modal-backdrop" role="presentation" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setCommandOpen(false); }}>
-            <motion.section className="modal command-palette" role="dialog" aria-modal="true" aria-labelledby="command-title" initial={{ opacity: 0, scale: 0.96, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98, y: 6 }} transition={{ duration: 0.22, ease: [0.22, 0.8, 0.26, 1] }} onKeyDown={(event) => {
-              if (event.key === 'Escape') { setCommandOpen(false); return; }
-              if (event.key !== 'Tab') return;
-              const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter((el) => !el.hasAttribute('disabled') && el.tabIndex >= 0);
-              if (items.length === 0) return;
-              const first = items[0];
-              const last = items[items.length - 1];
-              if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-              else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-            }}>
-            <h2 id="command-title">Command palette</h2>
-            <p className="muted-note">Searchless quick actions for the editor.</p>
-            <div className="command-list">
-              <button autoFocus onClick={() => { actions.handleAddText(); setCommandOpen(false); }}>Add text <span>Text</span></button>
-              <button onClick={() => { actions.addMarker(); setCommandOpen(false); }}>Add marker <span>M</span></button>
-              <button onClick={() => { actions.setInPointAtPlayhead(); setCommandOpen(false); }}>Set in point <span>I</span></button>
-              <button onClick={() => { actions.setOutPointAtPlayhead(); setCommandOpen(false); }}>Set out point <span>O</span></button>
-              <button onClick={() => { setSnapEnabled((value) => !value); setCommandOpen(false); }}>Toggle snapping <span>Snap</span></button>
-              <button onClick={() => { void project.saveToRecent(); setCommandOpen(false); }}>Save to recents <span>Ctrl+S</span></button>
-              <button onClick={() => { setCommandOpen(false); setTimeout(() => document.querySelector<HTMLButtonElement>('[data-export-trigger]')?.click(), 0); }}>Open export <span>Export</span></button>
-            </div>
-            </motion.section>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Toaster />
+      <CommandDialog open={commandOpen} onOpenChange={setCommandOpen}>
+        <CommandInput placeholder="Search actions…" />
+        <CommandList>
+          <CommandEmpty>No matching action.</CommandEmpty>
+          <CommandGroup heading="Actions">
+            <CommandItem onSelect={() => { actions.handleAddText(); setCommandOpen(false); }}>Add text<CommandShortcut>Text</CommandShortcut></CommandItem>
+            <CommandItem onSelect={() => { actions.addMarker(); setCommandOpen(false); }}>Add marker<CommandShortcut>M</CommandShortcut></CommandItem>
+            <CommandItem onSelect={() => { actions.setInPointAtPlayhead(); setCommandOpen(false); }}>Set in point<CommandShortcut>I</CommandShortcut></CommandItem>
+            <CommandItem onSelect={() => { actions.setOutPointAtPlayhead(); setCommandOpen(false); }}>Set out point<CommandShortcut>O</CommandShortcut></CommandItem>
+            <CommandItem onSelect={() => { setSnapEnabled((value) => !value); setCommandOpen(false); }}>Toggle snapping<CommandShortcut>Snap</CommandShortcut></CommandItem>
+            <CommandItem onSelect={() => { void project.saveToRecent(); setCommandOpen(false); }}>Save to recents<CommandShortcut>Ctrl+S</CommandShortcut></CommandItem>
+            <CommandItem onSelect={() => { setCommandOpen(false); setTimeout(() => document.querySelector<HTMLButtonElement>('[data-export-trigger]')?.click(), 0); }}>Open export<CommandShortcut>Export</CommandShortcut></CommandItem>
+          </CommandGroup>
+        </CommandList>
+      </CommandDialog>
       </motion.div>
     </AuthGate>
   );

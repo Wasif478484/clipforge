@@ -55,6 +55,14 @@ test('inspector tab and volume slider stay keyboard operable', async ({ page }) 
   await expect(page.getByText(/Volume — 99%/)).toBeVisible();
 });
 
+test('command palette opens with Ctrl+K and closes on Escape', async ({ page }) => {
+  await openStudio(page);
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeHidden();
+});
+
 test('no horizontal overflow at 1280x800', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const measure = () => page.evaluate(() => ({

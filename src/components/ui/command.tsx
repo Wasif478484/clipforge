@@ -1,16 +1,17 @@
 import type { ComponentProps } from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
 import { cn } from '@/lib/utils';
-import { Dialog, DialogContent } from './dialog';
+import { Dialog, DialogContent, DialogTitle } from './dialog';
 
 function Command({ className, ...props }: ComponentProps<typeof CommandPrimitive>) {
   return <CommandPrimitive className={cn('flex h-full w-full flex-col overflow-hidden rounded-md bg-surface-1 text-ink', className)} {...props} />;
 }
 
-function CommandDialog({ children, ...props }: ComponentProps<typeof Dialog>) {
+function CommandDialog({ children, title = 'Command palette', ...props }: ComponentProps<typeof Dialog> & { title?: string }) {
   return (
     <Dialog {...props}>
       <DialogContent className="max-w-[520px] overflow-hidden p-0">
+        <DialogTitle className="sr-only">{title}</DialogTitle>
         <Command>{children}</Command>
       </DialogContent>
     </Dialog>
