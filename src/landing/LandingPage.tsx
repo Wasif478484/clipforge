@@ -92,7 +92,7 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
             <a className="landing-nav__link" href="#faq">Questions</a>
           </nav>
           <button className="landing-nav__workspace" onClick={onLaunchEditor}>Open studio</button>
-          <a className="btn landing-nav__cta" href={RELEASES_URL}>Download app</a>
+          <a className="landing-nav__cta inline-flex min-h-11 items-center rounded-full bg-accent px-4 text-[14px] font-medium text-on-accent no-underline transition-colors hover:bg-accent-hover" href={RELEASES_URL}>Download app</a>
           <details className="landing-mobile">
             <summary aria-label="Menu" title="Menu">
               <ChevronDownIcon size={18} strokeWidth={1.8} />
@@ -213,7 +213,7 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
                   <div className="preview__kind">16:9</div>
                   <div className="preview__timecode">00:00:12:04</div>
                 </div>
-                <div className="timeline">
+                <div className="timeline-mock">
                   <div className="timeline__ruler"><span>00:00</span><span>00:04</span><span>00:08</span><span>00:12</span><span>00:16</span></div>
                   <div className="t-lane">
                     <span className="t-lane__id">V1</span>
@@ -380,3 +380,4 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
     </>
   );
 }
+

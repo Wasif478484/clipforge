@@ -187,7 +187,7 @@ export default function Dashboard({
       ? `${(project as CloudProject).aspect} · ${timeAgo(Date.parse((project as CloudProject).updatedAt))}`
       : `${(project as RecentProject).kind === 'video' ? 'Video' : 'Image'} · ${timeAgo((project as RecentProject).updatedAt)}`;
     return (
-      <div key={project.id} className="studio-recent-card fade-in-up flex flex-col overflow-hidden rounded-lg border border-hairline bg-surface-2 transition hover:-translate-y-0.5 hover:border-hairline-strong" style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}>
+      <div key={project.id} className="animate-fade-in-up flex flex-col overflow-hidden rounded-lg border border-hairline bg-surface-2 transition hover:-translate-y-0.5 hover:border-hairline-strong" style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}>
         {thumbnail
           ? <img className="block h-[126px] w-full bg-black object-cover" src={thumbnail} alt={name} />
           : <div className="flex h-[126px] items-center justify-center bg-surface-3 text-ink-subtle" aria-hidden="true">{cloud || (project as RecentProject).kind === 'video' ? <FilmIcon size={22} /> : <ImageIcon size={22} />}</div>}
@@ -285,7 +285,7 @@ export default function Dashboard({
             <h2 id="create-title" className="m-0 flex items-center gap-2 text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-ink-muted"><PlusIcon size={13} strokeWidth={2.2} /> Create</h2>
           </div>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
-            <button className="fade-in-up relative flex cursor-pointer flex-col items-start gap-3 rounded-lg border border-hairline bg-surface-2 p-4 text-left transition-colors hover:border-accent" style={{ animationDelay: '0ms' }} onClick={onNewVideo}>
+            <button className="animate-fade-in-up relative flex cursor-pointer flex-col items-start gap-3 rounded-lg border border-hairline bg-surface-2 p-4 text-left transition-colors hover:border-accent" style={{ animationDelay: '0ms' }} onClick={onNewVideo}>
               <div className="grid size-11 place-items-center rounded-xl bg-accent-soft text-accent"><FilmIcon size={22} strokeWidth={1.5} /></div>
               <div className="flex flex-col gap-1">
                 <b className="text-[13px] font-extrabold">New video project</b>
@@ -293,7 +293,7 @@ export default function Dashboard({
               </div>
               <ChevronDownIcon className="absolute right-3.5 top-3.5 text-ink-subtle" size={16} strokeWidth={2} />
             </button>
-            <button className="fade-in-up relative flex cursor-pointer flex-col items-start gap-3 rounded-lg border border-hairline bg-surface-2 p-4 text-left transition-colors hover:border-accent" style={{ animationDelay: '80ms' }} onClick={onNewImage}>
+            <button className="animate-fade-in-up relative flex cursor-pointer flex-col items-start gap-3 rounded-lg border border-hairline bg-surface-2 p-4 text-left transition-colors hover:border-accent" style={{ animationDelay: '80ms' }} onClick={onNewImage}>
               <div className="grid size-11 place-items-center rounded-xl bg-accent-soft text-accent"><ImageIcon size={22} strokeWidth={1.5} /></div>
               <div className="flex flex-col gap-1">
                 <b className="text-[13px] font-extrabold">New image project</b>
@@ -301,7 +301,7 @@ export default function Dashboard({
               </div>
               <ChevronDownIcon className="absolute right-3.5 top-3.5 text-ink-subtle" size={16} strokeWidth={2} />
             </button>
-            <label className="fade-in-up relative flex cursor-pointer flex-col items-start gap-3 rounded-lg border border-hairline bg-surface-2 p-4 text-left transition-colors hover:border-accent" style={{ animationDelay: '160ms' }}>
+            <label className="animate-fade-in-up relative flex cursor-pointer flex-col items-start gap-3 rounded-lg border border-hairline bg-surface-2 p-4 text-left transition-colors hover:border-accent" style={{ animationDelay: '160ms' }}>
               <input type="file" accept="video/*,audio/*,image/*" multiple hidden
                 onChange={(e) => { if (e.target.files?.length) onImportVideo(e.target.files); e.target.value = ''; }} />
               <div className="grid size-11 place-items-center rounded-xl bg-surface-3 text-ink-muted"><WandIcon size={22} strokeWidth={1.5} /></div>
@@ -311,7 +311,7 @@ export default function Dashboard({
               </div>
               <ChevronDownIcon className="absolute right-3.5 top-3.5 text-ink-subtle" size={16} strokeWidth={2} />
             </label>
-            <label className="fade-in-up relative flex cursor-pointer flex-col items-start gap-3 rounded-lg border border-hairline bg-surface-2 p-4 text-left transition-colors hover:border-accent" style={{ animationDelay: '240ms' }}>
+            <label className="animate-fade-in-up relative flex cursor-pointer flex-col items-start gap-3 rounded-lg border border-hairline bg-surface-2 p-4 text-left transition-colors hover:border-accent" style={{ animationDelay: '240ms' }}>
               <input type="file" accept="image/*" multiple hidden
                 onChange={(e) => { if (e.target.files?.length) onImportImage(e.target.files); e.target.value = ''; }} />
               <div className="grid size-11 place-items-center rounded-xl bg-surface-3 text-ink-muted"><ImageIcon size={22} strokeWidth={1.5} /></div>
@@ -334,7 +334,7 @@ export default function Dashboard({
             )}
           </div>
           {loading ? (
-            <div className="py-5 text-center text-ink-subtle"><ExportLoader size={28} className="studio-empty-loader" /> Loading your recent projects…</div>
+            <div className="py-5 text-center text-ink-subtle"><ExportLoader size={28} className="mr-2 align-middle" /> Loading your recent projects…</div>
           ) : filtered.length === 0 ? (
             <div className="flex flex-col items-center gap-2.5 py-8 text-center">
               <div className="grid size-[52px] place-items-center rounded-2xl bg-surface-3 text-ink-muted"><FilmIcon size={24} strokeWidth={1.5} /></div>
@@ -383,7 +383,7 @@ export default function Dashboard({
           </div>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2.5">
             {VIDEO_TEMPLATES.map((t, index) => (
-              <button key={t.id} className="fade-in-up flex cursor-pointer flex-col gap-2 overflow-hidden rounded-lg border border-hairline bg-surface-2 text-left transition hover:-translate-y-0.5 hover:border-accent" style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }} onClick={() => onApplyTemplate(t)}>
+              <button key={t.id} className="animate-fade-in-up flex cursor-pointer flex-col gap-2 overflow-hidden rounded-lg border border-hairline bg-surface-2 text-left transition hover:-translate-y-0.5 hover:border-accent" style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }} onClick={() => onApplyTemplate(t)}>
                 <div className={`relative flex h-[78px] flex-col justify-center gap-0.5 overflow-hidden px-3 ${['cinematic', 'slideshow', 'minimal'].includes(t.id) ? 'bg-accent-soft' : 'bg-surface-3'}`}>
                   <div className="absolute inset-x-0 bottom-0 h-2 bg-black/70" />
                   <span className="text-[8px] font-extrabold tracking-[0.18em] opacity-90" style={{ color: t.scaffold.accent }}>{t.scaffold.kicker}</span>
@@ -466,3 +466,4 @@ export default function Dashboard({
     </div>
   );
 }
+

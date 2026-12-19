@@ -556,7 +556,7 @@ export default function Inspector({
         </div>
       </div>
       <div
-        className="panel-resize inspector-resize"
+        className="absolute inset-y-0 left-0 z-20 w-[7px] cursor-col-resize touch-none bg-transparent outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-hairline-strong after:transition-colors hover:after:bg-accent focus-visible:after:bg-accent"
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize inspector panel"

@@ -179,7 +179,7 @@ export default function App() {
   if (mode === 'image' && imageSource) {
     return (
       <AuthGate>
-        <ErrorBoundary fallback={<div className="error-state">The image editor could not render. Return to the dashboard and try again.</div>}>
+        <ErrorBoundary fallback={<div className="grid min-h-full place-items-center p-8 text-center text-ink-muted">The image editor could not render. Return to the dashboard and try again.</div>}>
           <ImageEditor
             initialImage={imageSource}
             initialName={imageName}
@@ -213,7 +213,15 @@ export default function App() {
           onGif: () => void exportTimelineGif({ width: canvasRef.current?.width ?? 1280, height: canvasRef.current?.height ?? 720, mediaEls: mediaEls.current, stateRef, frameOptions: playback.frameOptions, projectName, showToast, onProgress: setExportProgress, cancelledRef: exportCancelledRef, onDone: () => playback.drawAndSync(currentTimeRef.current, false) }),
         }}
       />
-      <main className={`workspace${collapsedPanels.media ? ' media-collapsed' : ''}${collapsedPanels.inspector ? ' inspector-collapsed' : ''}`}>
+      <main className={`relative z-[1] flex min-h-0 flex-col min-[721px]:grid min-[721px]:grid-rows-1 ${
+        collapsedPanels.media && collapsedPanels.inspector
+          ? 'min-[721px]:grid-cols-1'
+          : collapsedPanels.media
+            ? 'min-[721px]:grid-cols-[minmax(0,1fr)_clamp(210px,var(--inspector-w),42vw)]'
+            : collapsedPanels.inspector
+              ? 'min-[721px]:grid-cols-[clamp(190px,var(--panel-w),36vw)_minmax(0,1fr)]'
+              : 'min-[721px]:grid-cols-[clamp(190px,var(--panel-w),36vw)_minmax(0,1fr)_clamp(210px,var(--inspector-w),42vw)]'
+      }`}>
         {!collapsedPanels.media && <MediaPanel assets={assets} onImportFiles={media.handleImportFiles}
           onGenerateSampleVideo={media.handleGenerateSampleVideo} onGenerateSampleImage={media.handleGenerateSampleImage}
           onAddToTimeline={actions.handleAddToTimeline} onDeleteAsset={media.handleDeleteAsset} generatingSample={media.generatingSample}

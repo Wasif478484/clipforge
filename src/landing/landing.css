@@ -250,7 +250,7 @@
 .preview__safe { position: absolute; inset: 14%; border: 1px dashed rgba(255,255,255,0.14); border-radius: 4px; }
 .preview__timecode { position: absolute; left: 14px; bottom: 12px; font: 400 15px/1 var(--font-mono); color: #f5f5f5; font-variant-numeric: tabular-nums; }
 .preview__kind { position: absolute; right: 14px; top: 12px; font: 400 10px/1 var(--font-mono); color: rgba(255,255,255,0.7); letter-spacing: 0.1em; }
-.timeline { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.timeline-mock { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .timeline__ruler { height: 18px; display: flex; justify-content: space-between; font: 400 9px/18px var(--font-mono); color: var(--ink-subtle); border-bottom: 1px solid var(--hairline); }
 .t-lane { position: relative; height: 50px; border-bottom: 1px solid var(--hairline); }
 .t-lane__id { position: absolute; left: 0; top: 50%; transform: translateY(-50%); font: 500 9px/1 var(--font-mono); color: var(--ink-subtle); }
@@ -395,3 +395,4 @@
   .tools--bento { grid-template-columns: 1fr; }
   .tools--bento > * { grid-column: auto; }
 }
+
