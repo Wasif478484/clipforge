@@ -11,6 +11,11 @@ import {
   TypeIcon,
 } from '../icons';
 import initTerminal from './kit/terminal-run';
+import { TextReveal } from './kit/text-reveal';
+import { BorderBeam } from './kit/border-beam';
+import { SpotlightCard } from './kit/spotlight-card';
+import { Marquee } from './kit/marquee';
+import { ShinyButton } from './kit/shiny-button';
 import './kit/base.css';
 import './kit/terminal-run.css';
 import './landing.css';
@@ -35,7 +40,7 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
   useLayoutEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const targets = [
-      '.hero h1', '.hero__lead', '.hero .btn-row', '.hero__proof', '.hero__art',
+      '.hero__lead', '.hero .btn-row', '.hero__proof', '.hero__art',
     ].map((selector) => document.querySelector<HTMLElement>(selector)).filter((el) => el !== null);
     if (targets.length === 0) return;
     const tween = gsap.from(targets, { opacity: 0, y: 20, duration: 0.72, stagger: 0.09, ease: 'power3.out' });
@@ -115,13 +120,13 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
             <div className="hero-text grid">
               <div className="hero__text span-6">
                 <div className="hero__eyebrow"><span className="hero__eyebrow-dot" /> Local-first creative workspace</div>
-                <h1 id="hero-h">Open-source video editor for the browser</h1>
+                <h1 id="hero-h"><TextReveal text="Open-source video editor for the browser" /></h1>
                 <p className="hero__lead">
                   A focused workspace for turning raw clips into finished stories. Cut video,
                   retouch images and export WebM or MP4 without sending your media anywhere.
                 </p>
                 <div className="btn-row">
-                  <button className="btn" onClick={onLaunchEditor}>Open the studio <span aria-hidden="true">→</span></button>
+                  <ShinyButton className="btn" onClick={onLaunchEditor}>Open the studio <span aria-hidden="true">→</span></ShinyButton>
                   <a className="btn btn--secondary" href={RELEASES_URL}>Download desktop app</a>
                 </div>
                 <div className="hero__proof">
@@ -168,6 +173,7 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
                   <div className="hero__note__line d-step d-step--3"><span>Finished in 4.1s</span></div>
                   <div className="hero__note__bar" />
                 </div>
+                <BorderBeam />
               </div>
             </div>
           </div>
@@ -235,31 +241,32 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
             <div className="section-head">
               <h2 id="tools-h">What's inside ClipForge</h2>
             </div>
-            <div className="tools">
-              <article className="tool">
+            <Marquee items={['Timeline editing', 'Whisper captions', 'WebCodecs export', 'Chroma key', 'Keyframes', 'Picture-in-picture', 'Color grades', 'Local-first']} className="mb-4" />
+            <div className="tools tools--bento">
+              <SpotlightCard className="tool">
                 <div className="tool__icon"><ScissorsIcon size={20} strokeWidth={1.7} /></div>
                 <h3>Trim and split clips</h3>
                 <p>Arrange across tracks; text overlays export with the frame.</p>
                 <div className="tool__meta">Ctrl/Cmd+B splits the clip</div>
-              </article>
-              <article className="tool">
+              </SpotlightCard>
+              <SpotlightCard className="tool">
                 <div className="tool__icon"><DownloadIcon size={20} strokeWidth={1.7} /></div>
                 <h3>Export without uploads</h3>
                 <p>WebM out of the box; MP4 via ffmpeg.wasm. Renders never leave this machine.</p>
                 <div className="tool__meta">ffmpeg.wasm 0.12 · H.264</div>
-              </article>
-              <article className="tool">
+              </SpotlightCard>
+              <SpotlightCard className="tool">
                 <div className="tool__icon"><ImageIcon size={20} strokeWidth={1.7} /></div>
                 <h3>Retouch and batch looks</h3>
                 <p>Crop, remove backgrounds; one look to many images.</p>
                 <div className="tool__meta">PNG · JPEG · WebP · batch</div>
-              </article>
-              <article className="tool">
+              </SpotlightCard>
+              <SpotlightCard className="tool">
                 <div className="tool__icon"><FilmIcon size={20} strokeWidth={1.7} /></div>
                 <h3>Install on your desktop</h3>
                 <p>Windows installer on every release; macOS and Linux builds run in CI.</p>
                 <div className="tool__meta">v0.2.0 · MIT licensed</div>
-              </article>
+              </SpotlightCard>
             </div>
           </div>
         </section>

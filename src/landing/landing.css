@@ -380,3 +380,18 @@
   .landing *, .landing *::before, .landing *::after { animation-duration: 0.001ms !important; transition: none !important; }
   .hero__pause { display: none; }
 }
+
+/* -- Motion kit ----------------------------------------------------------- */
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes sheen { 0% { transform: translateX(-120%); } 55%, 100% { transform: translateX(320%); } }
+
+.tools--bento { grid-template-columns: repeat(6, 1fr); }
+.tools--bento > *:nth-child(1) { grid-column: span 4; }
+.tools--bento > *:nth-child(2) { grid-column: span 2; }
+.tools--bento > *:nth-child(3) { grid-column: span 2; }
+.tools--bento > *:nth-child(4) { grid-column: span 4; }
+
+@media (max-width: 1023px) {
+  .tools--bento { grid-template-columns: 1fr; }
+  .tools--bento > * { grid-column: auto; }
+}
