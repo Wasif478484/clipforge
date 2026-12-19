@@ -42,6 +42,19 @@ test('templates menu closes on Escape and returns focus', async ({ page }) => {
   await expect(trigger).toBeFocused();
 });
 
+test('inspector tab and volume slider stay keyboard operable', async ({ page }) => {
+  await openStudio(page);
+  await page.getByRole('button', { name: /sample image/i }).click();
+  await page.getByRole('button', { name: /add .* to timeline/i }).first().click();
+  await page.locator('.clip').first().click();
+  await page.getByRole('tab', { name: 'Audio' }).click();
+  await expect(page.getByRole('tab', { name: 'Audio' })).toHaveAttribute('aria-selected', 'true');
+  const slider = page.getByRole('slider', { name: /volume/i }).first();
+  await slider.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByText(/Volume — 99%/)).toBeVisible();
+});
+
 test('no horizontal overflow at 1280x800', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const measure = () => page.evaluate(() => ({
