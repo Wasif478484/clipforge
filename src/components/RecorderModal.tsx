@@ -3,6 +3,8 @@ import type { Clip, MediaAsset } from '../types';
 import { DEFAULT_CHROMA, DEFAULT_FILTER, DEFAULT_MASK, DEFAULT_TRANSFORM } from '../types';
 import { probeAsset } from '../media';
 import { formatTime, pickSupportedMime, uid } from '../util';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 type Source = 'screen' | 'webcam' | 'both';
 type Phase = 'picking' | 'ready' | 'recording' | 'saving';
@@ -240,40 +242,36 @@ export default function RecorderModal({ onClose, onRecorded, playhead, showToast
   const busy = phase === 'recording' || phase === 'saving';
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) cancel(); }}>
-      <section
-        className="modal recorder-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="recorder-title"
-        onKeyDown={(e) => { if (e.key === 'Escape') cancel(); }}
-      >
-        <div className="modal-head">
-          <div>
-            <h2 id="recorder-title">Record screen</h2>
-            <p>Screen, webcam, or both as a picture-in-picture.</p>
+    <Dialog open onOpenChange={(open) => { if (!open) cancel(); }}>
+      <DialogContent className="max-w-[560px]" aria-labelledby="recorder-title">
+        <DialogHeader>
+          <div className="grid gap-1">
+            <DialogTitle id="recorder-title">Record screen</DialogTitle>
+            <DialogDescription>Screen, webcam, or both as a picture-in-picture.</DialogDescription>
           </div>
-          <button className="btn ghost small" onClick={cancel}>Close</button>
-        </div>
-        <div className="recorder-source-row" role="group" aria-label="Recording source">
+          <Button variant="ghost" size="sm" onClick={cancel}>Close</Button>
+        </DialogHeader>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Recording source">
           {(['screen', 'webcam', 'both'] as const).map((option) => (
             <button
               key={option}
-              className={`chip-toggle${source === option ? ' active' : ''}`}
               aria-pressed={source === option}
               disabled={busy}
               onClick={() => { setSource(option); void acquire(option); }}
+              className={source === option
+                ? 'rounded-full border border-accent bg-accent px-3 py-1 text-[11px] font-bold text-on-accent'
+                : 'rounded-full border border-hairline-strong bg-surface-2 px-3 py-1 text-[11px] font-bold text-ink-muted transition-colors hover:border-accent hover:text-ink disabled:opacity-50'}
             >
               {option === 'screen' ? 'Screen' : option === 'webcam' ? 'Webcam' : 'Both'}
             </button>
           ))}
         </div>
         {source === 'both'
-          ? <canvas ref={canvasRef} className="recorder-preview" aria-label="Composite recording preview" />
-          : <video ref={previewRef} className="recorder-preview" muted playsInline aria-label="Recording preview" />}
-        <div className="recorder-status">
-          <span className="recorder-timer">
-            {phase === 'recording' && <span className="recorder-dot" aria-hidden="true" />}
+          ? <canvas ref={canvasRef} className="aspect-video w-full rounded-md border border-hairline bg-black object-contain" aria-label="Composite recording preview" />
+          : <video ref={previewRef} className="aspect-video w-full rounded-md border border-hairline bg-black object-contain" muted playsInline aria-label="Recording preview" />}
+        <div className="flex items-center justify-between gap-3 text-[12px] text-ink-muted tabular-nums">
+          <span className="inline-flex items-center gap-1.5 font-mono text-[13px] text-ink">
+            {phase === 'recording' && <span className="size-2 animate-pulse rounded-full bg-destructive" aria-hidden="true" />}
             {formatTime(elapsed)}
           </span>
           <span>
@@ -283,13 +281,13 @@ export default function RecorderModal({ onClose, onRecorded, playhead, showToast
                   : 'Saving…'}
           </span>
         </div>
-        <div className="modal-actions">
-          <button className="btn ghost" onClick={cancel}>Cancel</button>
+        <DialogFooter>
+          <Button variant="ghost" onClick={cancel}>Cancel</Button>
           {phase === 'recording'
-            ? <button className="btn danger" onClick={stop}>Stop</button>
-            : <button className="btn" onClick={start} disabled={phase !== 'ready'}>Start recording</button>}
-        </div>
-      </section>
-    </div>
+            ? <Button variant="destructive" onClick={stop}>Stop</Button>
+            : <Button onClick={start} disabled={phase !== 'ready'}>Start recording</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

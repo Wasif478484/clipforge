@@ -1,12 +1,19 @@
 import { useEffect, useRef } from 'react';
 import lottie, { type AnimationItem } from 'lottie-web';
+import { ACCENT } from '../theme';
 
 /**
- * Premium gold loader rendered by lottie-web from an inline animation
- * (a champagne arc sweeping around a faint ring). No asset files, no network.
+ * Accent loader rendered by lottie-web from an inline animation
+ * (an emerald arc sweeping around a faint ring). No asset files, no network.
  */
-const GOLD_ARC = [0.902, 0.769, 0.463, 1]; // #e6c476
-const GOLD_FAINT = [0.902, 0.769, 0.463, 1];
+/** Lottie wants normalized RGBA, so derive it from the one accent constant. */
+const hexToLottie = (hex: string, alpha = 1): number[] => [
+  parseInt(hex.slice(1, 3), 16) / 255,
+  parseInt(hex.slice(3, 5), 16) / 255,
+  parseInt(hex.slice(5, 7), 16) / 255,
+  alpha,
+];
+const ARC = hexToLottie(ACCENT);
 
 const LOADER_DATA = {
   v: '5.7.4',
@@ -39,7 +46,7 @@ const LOADER_DATA = {
           it: [
             { ty: 'el', p: { a: 0, k: [0, 0] }, s: { a: 0, k: [34, 34] }, nm: 'ellipse' },
             { ty: 'tm', s: { a: 0, k: 0 }, e: { a: 0, k: 26 }, o: { a: 0, k: 0 }, m: 1, nm: 'trim' },
-            { ty: 'st', c: { a: 0, k: GOLD_ARC }, o: { a: 0, k: 100 }, w: { a: 0, k: 4 }, lc: 2, lj: 1, nm: 'stroke' },
+            { ty: 'st', c: { a: 0, k: ARC }, o: { a: 0, k: 100 }, w: { a: 0, k: 4 }, lc: 2, lj: 1, nm: 'stroke' },
             { ty: 'tr', p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 } },
           ],
         },
@@ -67,7 +74,7 @@ const LOADER_DATA = {
           nm: 'ring-group',
           it: [
             { ty: 'el', p: { a: 0, k: [0, 0] }, s: { a: 0, k: [34, 34] }, nm: 'ellipse' },
-            { ty: 'st', c: { a: 0, k: GOLD_FAINT }, o: { a: 0, k: 100 }, w: { a: 0, k: 4 }, lc: 2, lj: 1, nm: 'stroke' },
+            { ty: 'st', c: { a: 0, k: ARC }, o: { a: 0, k: 100 }, w: { a: 0, k: 4 }, lc: 2, lj: 1, nm: 'stroke' },
             { ty: 'tr', p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 } },
           ],
         },
@@ -100,5 +107,5 @@ export default function ExportLoader({ size = 20, className }: Props) {
     return () => anim.destroy();
   }, []);
 
-  return <div ref={ref} className={className} style={{ width: size, height: size, display: 'inline-block' }} aria-hidden="true" />;
+  return <div ref={ref} className={className ? `inline-block ${className}` : 'inline-block'} style={{ width: size, height: size }} aria-hidden="true" />;
 }
