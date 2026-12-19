@@ -25,6 +25,9 @@
   --radius-sm: var(--r-sm);
   --radius-md: var(--r-md);
   --radius-lg: var(--r-lg);
+
+  --animate-audio-pulse: audio-pulse 0.72s ease-in-out infinite alternate;
+  @keyframes audio-pulse { from { transform: scaleY(0.35); } to { transform: scaleY(1); } }
 }
 
 @layer base {
@@ -38,6 +41,7 @@
   body { background: var(--canvas); color: var(--ink); }
 }
 
+@layer components {
 :root {
   color-scheme: dark;
 
@@ -194,6 +198,7 @@ a.btn { text-decoration: none; }
 .workspace {
   display: grid;
   grid-template-columns: var(--panel-w) minmax(0, 1fr) var(--inspector-w);
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   position: relative;
   z-index: 1;
@@ -1037,3 +1042,4 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .export-quick-note { flex-basis: 100%; color: var(--ink-subtle); font-size: 11px; }
 @media (prefers-reduced-motion: reduce) { .recorder-dot { animation: none; } }
+}

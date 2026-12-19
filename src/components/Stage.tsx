@@ -3,6 +3,8 @@ import type { Aspect, Clip, Selection, TextOverlay } from '../types';
 import { CANVAS_SIZE } from '../types';
 import { clamp, formatTime } from '../util';
 import { FilmIcon, PauseIcon, PlayIcon, SkipBackIcon } from '../icons';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
 interface Props {
   aspect: Aspect;
@@ -44,6 +46,15 @@ const CORNERS = [
   ['bl', 'bottom-left'],
   ['br', 'bottom-right'],
 ] as const;
+
+const CORNER_POS: Record<(typeof CORNERS)[number][0], string> = {
+  tl: 'left-0 top-0 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize',
+  tr: 'right-0 top-0 translate-x-1/2 -translate-y-1/2 cursor-nesw-resize',
+  bl: 'left-0 bottom-0 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize',
+  br: 'right-0 bottom-0 translate-x-1/2 translate-y-1/2 cursor-nwse-resize',
+};
+
+const HANDLE = 'pointer-events-auto absolute size-[11px] touch-none rounded-[2px] border-[1.5px] border-accent bg-surface-1 p-0 focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-accent';
 
 const Stage = forwardRef<HTMLCanvasElement, Props>(function Stage(
   {
@@ -186,15 +197,18 @@ const Stage = forwardRef<HTMLCanvasElement, Props>(function Stage(
     e.preventDefault();
   };
 
+  const GIZMO = 'pointer-events-none absolute inset-0 z-[3] touch-none';
+  const BOX = 'pointer-events-auto absolute cursor-move touch-none rounded-[2px] border-[1.5px] border-accent shadow-[0_0_0_1px_rgb(0_0_0/0.45),0_0_0_4px_var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-accent';
+
   const renderGizmo = () => {
     if (selection?.type === 'clip' && clip) {
       const tr = clip.transform;
       const editable = Boolean(onChangeClip);
       const geometry = { x: tr.x, y: tr.y, scale: tr.scale, rotation: tr.rotation, size: 0 };
       return (
-        <div className="stage-gizmo" onPointerMove={handlePointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
+        <div className={GIZMO} onPointerMove={handlePointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
           <div
-            className="stage-box clip"
+            className={cn(BOX, 'border-solid')}
             style={{
               left: `${50 + tr.x * 50}%`, top: `${50 + tr.y * 50}%`,
               width: `${tr.scale * 100}%`, height: `${tr.scale * 100}%`,
@@ -212,7 +226,7 @@ const Stage = forwardRef<HTMLCanvasElement, Props>(function Stage(
                   <button
                     key={corner}
                     type="button"
-                    className={`stage-handle corner ${corner}`}
+                    className={cn(HANDLE, CORNER_POS[corner])}
                     aria-label={`Scale clip from the ${label} corner. Arrow keys adjust.`}
                     onPointerDown={(e) => beginDrag(e, 'scale', 'clip', { x: 0.5 + tr.x * 0.5, y: 0.5 + tr.y * 0.5 }, geometry)}
                     onKeyDown={(e) => scaleKeys(e, 'clip')}
@@ -220,7 +234,7 @@ const Stage = forwardRef<HTMLCanvasElement, Props>(function Stage(
                 ))}
                 <button
                   type="button"
-                  className="stage-handle rotate"
+                  className={cn(HANDLE, 'left-1/2 top-[-26px] size-[13px] -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full after:absolute after:left-1/2 after:top-full after:h-4 after:w-[1.5px] after:-translate-x-1/2 after:bg-accent active:cursor-grabbing')}
                   aria-label="Rotate clip. Arrow keys rotate, Home resets."
                   onPointerDown={(e) => beginDrag(e, 'rotate', 'clip', { x: 0.5 + tr.x * 0.5, y: 0.5 + tr.y * 0.5 }, geometry)}
                   onKeyDown={rotateKeys}
@@ -236,9 +250,9 @@ const Stage = forwardRef<HTMLCanvasElement, Props>(function Stage(
       const editable = Boolean(onChangeText);
       const geometry = { x: text.x, y: text.y, scale: 1, rotation: 0, size: text.size };
       return (
-        <div className="stage-gizmo" onPointerMove={handlePointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
+        <div className={GIZMO} onPointerMove={handlePointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
           <div
-            className="stage-box text"
+            className={cn(BOX, 'whitespace-pre border-dashed px-[5px] py-0.5 -translate-x-1/2 -translate-y-1/2')}
             style={{
               left: `${text.x * 100}%`, top: `${text.y * 100}%`,
               fontSize: frameHeight > 0 ? `${(text.size / size.h) * frameHeight}px` : undefined,
@@ -249,12 +263,12 @@ const Stage = forwardRef<HTMLCanvasElement, Props>(function Stage(
             onPointerDown={editable ? (e) => beginDrag(e, 'move', 'text', { x: text.x, y: text.y }, geometry) : undefined}
             onKeyDown={editable ? (e) => moveKeys(e, 'text') : undefined}
           >
-            <span className="stage-text-measure" aria-hidden="true">{text.text || 'Text'}</span>
+            <span className="block invisible font-extrabold leading-[1.18]" aria-hidden="true">{text.text || 'Text'}</span>
             {editable && CORNERS.map(([corner, label]) => (
               <button
                 key={corner}
                 type="button"
-                className={`stage-handle corner ${corner}`}
+                className={cn(HANDLE, CORNER_POS[corner])}
                 aria-label={`Resize text from the ${label} corner. Arrow keys adjust.`}
                 onPointerDown={(e) => beginDrag(e, 'scale', 'text', { x: text.x, y: text.y }, geometry)}
                 onKeyDown={(e) => scaleKeys(e, 'text')}
@@ -269,42 +283,42 @@ const Stage = forwardRef<HTMLCanvasElement, Props>(function Stage(
   };
 
   return (
-    <section className="stage-col">
-      <div className="stage-wrap">
+    <section className="flex min-w-0 flex-col bg-canvas">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center p-5">
         <div
           ref={frameRef}
-          className="stage-frame"
+          className="relative max-h-full max-w-full overflow-visible rounded-lg border border-hairline-strong bg-black"
           style={{
             aspectRatio: String(ratio),
             height: aspect === '9:16' ? '100%' : undefined,
             width: aspect === '9:16' ? undefined : '100%',
           }}
         >
-          <canvas ref={canvasRef} width={size.w} height={size.h} aria-label="Video preview" />
+          <canvas ref={canvasRef} width={size.w} height={size.h} aria-label="Video preview" className="block size-full rounded-[inherit]" />
           {renderGizmo()}
           {!hasContent && (
-            <div className="stage-hint">
-              <div className="empty-tile large"><FilmIcon size={34} strokeWidth={1.5} /></div>
-              <div className="stage-hint-copy">
-                <b>Nothing on the timeline yet</b>
-                <span>Import a file on the left, then click + to add it.</span>
+            <div className="absolute inset-0 z-[2] flex flex-col items-center justify-center gap-3.5 text-center">
+              <div className="grid size-[74px] place-items-center rounded-lg border border-dashed border-accent/30 bg-accent/10 text-accent"><FilmIcon size={34} strokeWidth={1.5} /></div>
+              <div className="flex max-w-[360px] flex-col gap-1">
+                <b className="text-[14px] font-extrabold text-ink">Nothing on the timeline yet</b>
+                <span className="text-[12px] leading-relaxed text-ink-muted">Import a file on the left, then click + to add it.</span>
               </div>
             </div>
           )}
         </div>
       </div>
-      <div className="transport">
-        <button className="icon-btn" onClick={onSeekStart} title="Back to start" aria-label="Back to start">
+      <div className="z-[5] flex h-[62px] items-center gap-2.5 border-t border-hairline bg-surface-1 px-[18px] tabular-nums">
+        <Button variant="ghost" size="icon" className="size-9" onClick={onSeekStart} title="Back to start" aria-label="Back to start">
           <SkipBackIcon size={17} />
-        </button>
-        <button className="icon-btn primary" onClick={onTogglePlay} title={playing ? 'Pause (Space)' : 'Play (Space)'} aria-label={playing ? 'Pause' : 'Play'}>
+        </Button>
+        <Button size="icon" className="size-12 rounded-[14px]" onClick={onTogglePlay} title={playing ? 'Pause (Space)' : 'Play (Space)'} aria-label={playing ? 'Pause' : 'Play'}>
           {playing ? <PauseIcon size={20} /> : <PlayIcon size={20} style={{ marginLeft: 2 }} />}
-        </button>
-        <div className="timecode" aria-live="off">
-          <b>{formatTime(currentTime)}</b> / {formatTime(duration)}
+        </Button>
+        <div className="font-mono text-[12.5px] tracking-[0.05em] text-ink-subtle" aria-live="off">
+          <b className="text-accent">{formatTime(currentTime)}</b> / {formatTime(duration)}
         </div>
-        <div className="spacer" />
-        <div className="timecode" style={{ minWidth: 'auto', fontSize: 11 }}>
+        <div className="flex-1" />
+        <div className="font-mono text-[11px] text-ink-subtle">
           canvas {size.w}×{size.h}
         </div>
       </div>

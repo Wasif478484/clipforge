@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEven
 import { TRACKS, type Clip, type MediaKind, type Selection, type TextOverlay, type TimelineMarker, type TrackSettingsMap } from '../types';
 import { clamp } from '../util';
 import { FilmIcon, MusicIcon, TypeIcon } from '../icons';
+import { cn } from '@/lib/utils';
+import { Slider } from '@/components/ui/slider';
 
 interface Props {
   clips: Clip[];
@@ -89,7 +91,7 @@ const TRANSITION_LABEL: Record<Clip['transitionIn'], string> = {
 };
 
 /* Workspace layout persistence. The CSS var lives on <html> so .workspace and
-   .timeline pick it up without touching App.tsx. */
+   the timeline pick it up without touching App.tsx. */
 const TIMELINE_VAR = '--timeline-h';
 const TIMELINE_KEY = 'clipforge-layout-timeline-height';
 const TIMELINE_DEFAULT = 240;
@@ -108,6 +110,15 @@ const readStoredSize = (key: string, min: number, max: number, fallback: number)
 const persistSize = (key: string, value: number) => {
   try { localStorage.setItem(key, String(value)); } catch { /* storage unavailable */ }
 };
+
+const KIND_BG: Record<'video' | 'audio' | 'image' | 'text', string> = {
+  video: 'bg-blue/20',
+  audio: 'bg-green/20',
+  image: 'bg-amber/20',
+  text: 'bg-violet/20',
+};
+
+const TRIM = 'absolute inset-y-0 z-[2] w-2.5 cursor-ew-resize bg-white/10 opacity-0 after:absolute after:inset-y-[28%] after:left-[3px] after:right-[3px] after:rounded-sm after:bg-white/70 group-hover:opacity-100 pointer-coarse:w-[22px]';
 
 export default function Timeline({
   clips,
@@ -385,7 +396,7 @@ export default function Timeline({
     return (
       <div
         key={clip.id}
-        className={`clip kind-${kind}${selected ? ' selected' : ''}`}
+        className={cn('clip group absolute inset-y-1 flex select-none items-center overflow-hidden rounded-lg border border-white/10 touch-none active:cursor-grabbing', KIND_BG[kind], selected && 'z-[11] border-transparent outline-2 -outline-offset-1 outline-accent')}
         style={{ left: clip.start * pxPerSec, width: clipWidth }}
         title={`${clip.name} · ${clip.duration.toFixed(2)}s`}
         tabIndex={0}
@@ -405,23 +416,23 @@ export default function Timeline({
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
       >
-        {thumbs[clip.assetId] && <span className="clip-thumb" style={{ backgroundImage: `url(${thumbs[clip.assetId]})` }} aria-hidden="true" />}
-        <div className="trim left" data-trim="left" />
-        <span className="clip-name">{clip.name}</span>
+        {thumbs[clip.assetId] && <span className="pointer-events-none absolute inset-0 rounded-[inherit] bg-cover bg-center opacity-35" style={{ backgroundImage: `url(${thumbs[clip.assetId]})` }} aria-hidden="true" />}
+        <div className={cn(TRIM, 'left-0 rounded-l-lg')} data-trim="left" />
+        <span className="pointer-events-none overflow-hidden text-ellipsis whitespace-nowrap px-[26px] text-[10px] font-bold text-white/90">{clip.name}</span>
         {(kind === 'audio' || kind === 'video') && waveforms[clip.assetId] && (
-          <span className="waveform" aria-hidden="true">
+          <span className="pointer-events-none absolute inset-x-[26px] inset-y-1.5 flex items-center gap-px opacity-55" aria-hidden="true">
             {waveforms[clip.assetId].map((p, i) => (
-              <span key={i} className="wave-bar" style={{ height: `${Math.max(2, p * 100)}%` }} />
+              <span key={i} className="min-h-0.5 flex-1 rounded-[1px] bg-white/70" style={{ height: `${Math.max(2, p * 100)}%` }} />
             ))}
           </span>
         )}
         {audioCapable && clipWidth > 48 && (
           <>
-            {fadeInPct > 0 && <span className="clip-fade left" style={{ width: `${fadeInPct}%` }} aria-hidden="true" />}
-            {fadeOutPct > 0 && <span className="clip-fade right" style={{ width: `${fadeOutPct}%` }} aria-hidden="true" />}
+            {fadeInPct > 0 && <span className="pointer-events-none absolute inset-y-0 left-0 z-[1] bg-black/40 [clip-path:polygon(0_0,100%_100%,0_100%)]" style={{ width: `${fadeInPct}%` }} aria-hidden="true" />}
+            {fadeOutPct > 0 && <span className="pointer-events-none absolute inset-y-0 right-0 z-[1] bg-black/40 [clip-path:polygon(100%_0,100%_100%,0_100%)]" style={{ width: `${fadeOutPct}%` }} aria-hidden="true" />}
             <button
               type="button"
-              className="fade-handle in"
+              className="absolute top-0.5 z-[3] size-[9px] -translate-x-1/2 cursor-ew-resize rounded-full border border-black/55 bg-accent p-0 opacity-85 transition-[opacity,scale] hover:scale-125 hover:opacity-100 focus-visible:scale-125 focus-visible:opacity-100"
               style={{ left: `${fadeInPct}%` }}
               title={`Audio fade in ${clip.volumeFadeIn.toFixed(1)}s — drag or use arrow keys`}
               aria-label={`Audio fade in ${clip.volumeFadeIn.toFixed(1)} seconds`}
@@ -433,7 +444,7 @@ export default function Timeline({
             />
             <button
               type="button"
-              className="fade-handle out"
+              className="absolute top-0.5 z-[3] size-[9px] -translate-x-1/2 cursor-ew-resize rounded-full border border-black/55 bg-accent p-0 opacity-85 transition-[opacity,scale] hover:scale-125 hover:opacity-100 focus-visible:scale-125 focus-visible:opacity-100"
               style={{ left: `${100 - fadeOutPct}%` }}
               title={`Audio fade out ${clip.volumeFadeOut.toFixed(1)}s — drag or use arrow keys`}
               aria-label={`Audio fade out ${clip.volumeFadeOut.toFixed(1)} seconds`}
@@ -447,11 +458,11 @@ export default function Timeline({
         )}
         {visualCapable && clipWidth > 48 && (
           <>
-            {visualInPct > 0 && <span className="clip-fade visual left" style={{ width: `${visualInPct}%` }} aria-hidden="true" />}
-            {visualOutPct > 0 && <span className="clip-fade visual right" style={{ width: `${visualOutPct}%` }} aria-hidden="true" />}
+            {visualInPct > 0 && <span className="pointer-events-none absolute inset-y-0 left-0 z-[1] bg-accent/25 [clip-path:polygon(0_0,100%_100%,0_100%)]" style={{ width: `${visualInPct}%` }} aria-hidden="true" />}
+            {visualOutPct > 0 && <span className="pointer-events-none absolute inset-y-0 right-0 z-[1] bg-accent/25 [clip-path:polygon(100%_0,100%_100%,0_100%)]" style={{ width: `${visualOutPct}%` }} aria-hidden="true" />}
             <button
               type="button"
-              className="fade-handle visual in"
+              className="absolute bottom-0.5 z-[3] size-[9px] -translate-x-1/2 cursor-ew-resize rounded-full border border-black/55 bg-ink p-0 opacity-85 transition-[opacity,scale] hover:scale-125 hover:opacity-100 focus-visible:scale-125 focus-visible:opacity-100"
               style={{ left: `${visualInPct}%` }}
               title={`Visual fade in ${clip.fadeIn.toFixed(1)}s — drag or use arrow keys`}
               aria-label={`Visual fade in ${clip.fadeIn.toFixed(1)} seconds`}
@@ -463,7 +474,7 @@ export default function Timeline({
             />
             <button
               type="button"
-              className="fade-handle visual out"
+              className="absolute bottom-0.5 z-[3] size-[9px] -translate-x-1/2 cursor-ew-resize rounded-full border border-black/55 bg-ink p-0 opacity-85 transition-[opacity,scale] hover:scale-125 hover:opacity-100 focus-visible:scale-125 focus-visible:opacity-100"
               style={{ left: `${100 - visualOutPct}%` }}
               title={`Visual fade out ${clip.fadeOut.toFixed(1)}s — drag or use arrow keys`}
               aria-label={`Visual fade out ${clip.fadeOut.toFixed(1)} seconds`}
@@ -475,9 +486,9 @@ export default function Timeline({
             />
           </>
         )}
-        <span className="clip-meta">{clip.duration.toFixed(1)}s · {clip.speed.toFixed(2)}× {clip.muted ? '· muted' : ''}{clip.reversed ? ' · rev' : ''}{clip.isAdjustment ? ' · adj' : ''}</span>
-        {(clip.keyframes?.volume?.length || clip.keyframes?.opacity?.length) ? <span className="keyframe-dots" aria-label="Has keyframes">◆</span> : null}
-        <div className="trim right" data-trim="right" />
+        <span className="pointer-events-none absolute bottom-0.5 right-1 whitespace-nowrap text-[9px] text-white/70 tabular-nums">{clip.duration.toFixed(1)}s · {clip.speed.toFixed(2)}× {clip.muted ? '· muted' : ''}{clip.reversed ? ' · rev' : ''}{clip.isAdjustment ? ' · adj' : ''}</span>
+        {(clip.keyframes?.volume?.length || clip.keyframes?.opacity?.length) ? <span className="absolute left-1 top-0.5 text-[9px] text-violet" aria-label="Has keyframes">◆</span> : null}
+        <div className={cn(TRIM, 'right-0 rounded-r-lg')} data-trim="right" />
       </div>
     );
   };
@@ -487,7 +498,7 @@ export default function Timeline({
     return (
       <div
         key={text.id}
-        className={`clip kind-text${selected ? ' selected' : ''}`}
+        className={cn('clip group absolute inset-y-1 flex select-none items-center overflow-hidden rounded-lg border border-white/10 touch-none', KIND_BG.text, selected && 'z-[11] border-transparent outline-2 -outline-offset-1 outline-accent')}
         style={{ left: text.start * pxPerSec, width: Math.max(24, text.duration * pxPerSec) }}
         title={`Text: ${text.text}`}
         tabIndex={0}
@@ -507,9 +518,9 @@ export default function Timeline({
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
       >
-        <div className="trim left" data-trim="left" />
-        <span className="clip-name">T · {text.text}</span>
-        <div className="trim right" data-trim="right" />
+        <div className={cn(TRIM, 'left-0 rounded-l-lg')} data-trim="left" />
+        <span className="pointer-events-none overflow-hidden text-ellipsis whitespace-nowrap px-[26px] text-[10px] font-bold text-white/90">T · {text.text}</span>
+        <div className={cn(TRIM, 'right-0 rounded-r-lg')} data-trim="right" />
       </div>
     );
   };
@@ -538,11 +549,21 @@ export default function Timeline({
 
   const empty = clips.length === 0 && texts.length === 0;
   const snapLineAt = snapAt ?? (dropHint?.snapped ? dropHint.time : null);
+  const toolClass = (active = false) => cn(
+    'h-6 rounded-sm border px-2 text-[10px] font-extrabold transition-colors',
+    active
+      ? 'border-accent bg-accent text-on-accent hover:bg-accent'
+      : 'border-hairline-strong bg-surface-2 text-ink-muted hover:border-accent hover:text-ink',
+  );
+  const trackActionClass = (active = false) => cn(
+    'rounded-[3px] px-0.5 py-0.5 text-[9px] font-extrabold transition-colors',
+    active ? 'bg-accent-soft text-accent' : 'text-ink-subtle hover:bg-accent-soft hover:text-accent',
+  );
 
   return (
-    <section className="timeline" aria-label="Timeline">
+    <section className="relative flex h-[var(--timeline-h,240px)] min-h-0 flex-[0_0_var(--timeline-h,240px)] flex-col border-t border-hairline bg-surface-1" aria-label="Timeline">
       <div
-        className="panel-resize timeline-resize"
+        className="absolute -top-[3px] left-0 right-0 z-20 h-[7px] cursor-row-resize touch-none bg-transparent outline-none after:absolute after:left-0 after:right-0 after:top-1/2 after:h-px after:-translate-y-1/2 after:bg-hairline-strong after:transition-colors hover:after:bg-accent focus-visible:after:bg-accent"
         role="separator"
         aria-orientation="horizontal"
         aria-label="Resize timeline"
@@ -585,52 +606,57 @@ export default function Timeline({
           persistSize(TIMELINE_KEY, value);
         }}
       />
-      <div className="timeline-head">
-        <div className="timeline-title">Timeline</div>
-        <div className="timeline-tools">
-          <button className={`timeline-tool${snapEnabled ? ' active' : ''}`} onClick={() => onSnapEnabledChange(!snapEnabled)} aria-pressed={snapEnabled} title="Toggle magnetic snapping">
-            Snap
-          </button>
-          <button className={`timeline-tool${rippleEnabled ? ' active' : ''}`} onClick={() => onRippleEnabledChange(!rippleEnabled)} aria-pressed={rippleEnabled} title="Toggle ripple editing">
-            Ripple
-          </button>
-          <button className="timeline-tool" onClick={onAddMarker} title="Add marker at playhead">Marker</button>
-          {onDetectBeats && <button className="timeline-tool" onClick={onDetectBeats} title="Detect music beats and add markers (analyzes the first audio clip)">Beats</button>}
-          {onAutoCaptions && <button className="timeline-tool" onClick={onAutoCaptions} disabled={autoCaptioning} title="Transcribe the first audio-capable clip into captions, fully local (Whisper, ~44 MB one-time download)">{autoCaptioning ? 'Transcribing…' : 'Captions'}</button>}
-          <button className="timeline-tool" onClick={onSetInPoint} title="Set in point at playhead">I</button>
-          <button className="timeline-tool" onClick={onSetOutPoint} title="Set out point at playhead">O</button>
-          {(inPoint !== null || outPoint !== null) && <button className="timeline-tool" onClick={onClearRange} title="Clear in and out points">Clear range</button>}
+      <div className="flex min-h-[46px] flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-hairline px-3 py-2">
+        <div className="text-[10.5px] font-extrabold uppercase tracking-[0.16em] text-ink-muted">Timeline</div>
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          <button className={toolClass(snapEnabled)} onClick={() => onSnapEnabledChange(!snapEnabled)} aria-pressed={snapEnabled} title="Toggle magnetic snapping">Snap</button>
+          <button className={toolClass(rippleEnabled)} onClick={() => onRippleEnabledChange(!rippleEnabled)} aria-pressed={rippleEnabled} title="Toggle ripple editing">Ripple</button>
+          <button className={toolClass()} onClick={onAddMarker} title="Add marker at playhead">Marker</button>
+          {onDetectBeats && <button className={toolClass()} onClick={onDetectBeats} title="Detect music beats and add markers (analyzes the first audio clip)">Beats</button>}
+          {onAutoCaptions && <button className={toolClass()} onClick={onAutoCaptions} disabled={autoCaptioning} title="Transcribe the first audio-capable clip into captions, fully local (Whisper, ~44 MB one-time download)">{autoCaptioning ? 'Transcribing…' : 'Captions'}</button>}
+          <button className={toolClass()} onClick={onSetInPoint} title="Set in point at playhead">I</button>
+          <button className={toolClass()} onClick={onSetOutPoint} title="Set out point at playhead">O</button>
+          {(inPoint !== null || outPoint !== null) && <button className={toolClass()} onClick={onClearRange} title="Clear in and out points">Clear range</button>}
         </div>
         {playing && (
           <div
-            className={`audio-activity playing${audioLevel === 0 ? ' silent' : ''}`}
+            className={cn('flex h-4 w-[26px] shrink-0 items-end gap-0.5', audioLevel === 0 && 'opacity-30')}
             style={{ '--level': audioLevel } as CSSProperties}
             role="img"
             aria-label="Audio activity indicator, estimated from clip volume and fades"
             title="Audio activity (estimated from clip volume and fades — not a live meter)"
           >
-            {[0, 1, 2, 3, 4].map((i) => <span key={i} aria-hidden="true" />)}
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span
+                key={i}
+                aria-hidden="true"
+                className={cn(
+                  'min-h-0.5 flex-1 origin-bottom rounded-[1px] bg-accent opacity-80 animate-audio-pulse',
+                  i === 1 && '[animation-duration:0.58s] [animation-delay:-0.2s]',
+                  i === 2 && '[animation-duration:0.86s] [animation-delay:-0.45s]',
+                  i === 3 && '[animation-duration:0.64s] [animation-delay:-0.1s]',
+                  i === 4 && '[animation-duration:0.78s] [animation-delay:-0.32s]',
+                )}
+                style={{ height: 'calc(2px + var(--level, 0) * 0.12px)' }}
+              />
+            ))}
           </div>
         )}
-        <div className="zoom">
+        <div className="flex items-center gap-2 text-[12px] text-ink-subtle">
           <span aria-hidden="true">−</span>
-          <input
-            type="range" min={10} max={140} step={1} value={pxPerSec}
-            onChange={(e) => onPxPerSecChange(Number(e.target.value))}
-            aria-label="Timeline zoom"
-          />
+          <Slider className="w-[100px]" min={10} max={140} step={1} value={[pxPerSec]} onValueChange={([value]) => onPxPerSecChange(value)} aria-label="Timeline zoom" />
           <span aria-hidden="true">+</span>
         </div>
-        <output className="timeline-timecode" aria-label="Current playhead time">{formatTick(currentTime)}</output>
+        <output className="rounded-sm bg-surface-2 px-2 py-1 font-mono text-[11px] font-bold text-ink tabular-nums" aria-label="Current playhead time">{formatTick(currentTime)}</output>
       </div>
       <div
-        className="timeline-scroll"
+        className="min-h-0 flex-1 overflow-auto bg-surface-1"
         ref={scrollRef}
         onWheel={() => { userScrolledRef.current = true; }}
       >
-        <div className="timeline-inner" style={{ width: totalWidth + 56 }}>
+        <div className="timeline-inner relative min-w-full" style={{ width: totalWidth + 56 }}>
           <div
-            className="ruler"
+            className="ruler sticky top-0 z-[5] h-[30px] min-w-full cursor-col-resize touch-none border-b border-hairline bg-surface-2 focus-visible:outline-offset-[-2px]"
             style={{ width: totalWidth + 56 }}
             onPointerDown={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
@@ -651,40 +677,40 @@ export default function Timeline({
             }}
           >
             {ticks.map((tick, i) => (
-              <div key={i} className={`tick${tick.major ? ' major' : ''}`} style={{ left: tick.left + 56 }}>
+              <div key={i} className={cn('absolute top-0 h-full border-l border-hairline pl-1 font-mono text-[9.5px] leading-[28px] text-ink-subtle', tick.major && 'border-hairline-strong text-accent')} style={{ left: tick.left + 56 }}>
                 {tick.label}
               </div>
             ))}
             {markers.map((marker) => (
               <button
                 key={marker.id}
-                className="timeline-marker"
+                className="absolute top-0 z-[4] h-6 w-0.5 cursor-pointer border-0 bg-amber p-0"
                 style={{ left: marker.time * pxPerSec + 56 }}
                 title={`${marker.label} · ${formatTick(marker.time)}. Click to remove.`}
                 onClick={(e) => { e.stopPropagation(); onRemoveMarker(marker.id); }}
                 aria-label={`Remove marker ${marker.label}`}
               >
-                <span>{marker.label}</span>
+                <span className="absolute left-1 top-px whitespace-nowrap text-[9px] font-extrabold text-amber">{marker.label}</span>
               </button>
             ))}
-            {inPoint !== null && <div className="range-marker in" style={{ left: 56 + inPoint * pxPerSec }} aria-label="In point" />}
-            {outPoint !== null && <div className="range-marker out" style={{ left: 56 + outPoint * pxPerSec }} aria-label="Out point" />}
+            {inPoint !== null && <div className="absolute top-0 z-[3] h-full w-0.5 bg-violet pointer-events-none after:absolute after:left-[-4px] after:top-0 after:h-1 after:w-2.5 after:rounded-b-[3px] after:bg-violet" style={{ left: 56 + inPoint * pxPerSec }} aria-label="In point" />}
+            {outPoint !== null && <div className="absolute top-0 z-[3] h-full w-0.5 bg-violet pointer-events-none after:absolute after:left-[-4px] after:top-0 after:h-1 after:w-2.5 after:rounded-b-[3px] after:bg-violet" style={{ left: 56 + outPoint * pxPerSec }} aria-label="Out point" />}
           </div>
 
           {TRACKS.map((track) => (
-            <div className="track-row" key={track.id}>
-              <div className="track-label" title={track.name}>
+            <div className="grid h-11 grid-cols-[56px_1fr] border-b border-hairline" key={track.id}>
+              <div className="flex min-w-0 items-center gap-1 border-r border-hairline bg-surface-2 pl-2 text-[10px] font-extrabold tracking-[0.1em] text-ink-muted" title={track.name}>
                 <TrackIcon kind={track.kind} />
-                <span>{track.name}</span>
-                <div className="track-actions">
-                  <button className={`track-action${trackSettings[track.id]?.locked ? ' active' : ''}`} onClick={() => onTrackSettingsChange({ ...trackSettings, [track.id]: { locked: !trackSettings[track.id]?.locked, muted: trackSettings[track.id]?.muted ?? false, hidden: trackSettings[track.id]?.hidden ?? false } })} aria-label={`Lock ${track.name}`}>L</button>
-                  <button className={`track-action${trackSettings[track.id]?.muted ? ' active' : ''}`} onClick={() => onTrackSettingsChange({ ...trackSettings, [track.id]: { locked: trackSettings[track.id]?.locked ?? false, muted: !trackSettings[track.id]?.muted, hidden: trackSettings[track.id]?.hidden ?? false } })} aria-label={`Mute ${track.name}`}>M</button>
-                  <button className={`track-action${trackSettings[track.id]?.hidden ? ' active' : ''}`} onClick={() => onTrackSettingsChange({ ...trackSettings, [track.id]: { locked: trackSettings[track.id]?.locked ?? false, muted: trackSettings[track.id]?.muted ?? false, hidden: !trackSettings[track.id]?.hidden } })} aria-label={`Hide ${track.name}`}>H</button>
-                  <button className="track-action" onClick={() => closeGaps(track.id)} aria-label={`Close gaps on ${track.name}`} title="Close gaps on this track">G</button>
+                <span className="truncate">{track.name}</span>
+                <div className="ml-auto flex gap-0.5">
+                  <button className={trackActionClass(trackSettings[track.id]?.locked)} onClick={() => onTrackSettingsChange({ ...trackSettings, [track.id]: { locked: !trackSettings[track.id]?.locked, muted: trackSettings[track.id]?.muted ?? false, hidden: trackSettings[track.id]?.hidden ?? false } })} aria-label={`Lock ${track.name}`}>L</button>
+                  <button className={trackActionClass(trackSettings[track.id]?.muted)} onClick={() => onTrackSettingsChange({ ...trackSettings, [track.id]: { locked: trackSettings[track.id]?.locked ?? false, muted: !trackSettings[track.id]?.muted, hidden: trackSettings[track.id]?.hidden ?? false } })} aria-label={`Mute ${track.name}`}>M</button>
+                  <button className={trackActionClass(trackSettings[track.id]?.hidden)} onClick={() => onTrackSettingsChange({ ...trackSettings, [track.id]: { locked: trackSettings[track.id]?.locked ?? false, muted: trackSettings[track.id]?.muted ?? false, hidden: !trackSettings[track.id]?.hidden } })} aria-label={`Hide ${track.name}`}>H</button>
+                  <button className={trackActionClass()} onClick={() => closeGaps(track.id)} aria-label={`Close gaps on ${track.name}`} title="Close gaps on this track">G</button>
                 </div>
               </div>
               <div
-                className={`track-lane${dropTrackId === track.id ? ' drop-target' : ''}${trackSettings[track.id]?.hidden ? ' track-hidden' : ''}`}
+                className={cn('track-lane relative', dropTrackId === track.id && 'bg-accent/10 outline-2 -outline-offset-2 outline-dashed outline-accent', trackSettings[track.id]?.hidden && 'opacity-[.38]')}
                 data-track-id={track.id}
                 onPointerDown={(e) => {
                   if (e.button !== 0 || !e.shiftKey || (e.target as HTMLElement).closest('.clip, .transition-badge')) return;
@@ -729,12 +755,12 @@ export default function Timeline({
                 }}
               >
                 {dropHint?.trackId === track.id && (
-                  <div className={`drop-ghost${dropHint.snapped ? ' snapped' : ''}`} style={{ left: dropHint.time * pxPerSec }} aria-hidden="true">
-                    <span>{dropHint.snapped ? 'snap' : 'drop'}</span>
+                  <div className={cn('pointer-events-none absolute inset-y-1 z-[9] w-24 max-w-[45%] overflow-hidden rounded-lg border-[1.5px] border-dashed border-accent bg-accent-soft px-1 py-0.5', dropHint.snapped && 'border-solid shadow-[0_0_16px_var(--accent-soft)]')} style={{ left: dropHint.time * pxPerSec }} aria-hidden="true">
+                    <span className="text-[9px] font-extrabold uppercase tracking-[0.08em] text-accent">{dropHint.snapped ? 'snap' : 'drop'}</span>
                   </div>
                 )}
                 {marquee?.trackId === track.id && (
-                  <div className="marquee" style={{ left: Math.min(marquee.from, marquee.to), width: Math.abs(marquee.to - marquee.from) }} aria-hidden="true" />
+                  <div className="pointer-events-none absolute inset-y-0 z-[12] rounded border border-accent bg-accent-soft" style={{ left: Math.min(marquee.from, marquee.to), width: Math.abs(marquee.to - marquee.from) }} aria-hidden="true" />
                 )}
                 {track.kind === 'text'
                   ? texts.map(renderText)
@@ -747,7 +773,7 @@ export default function Timeline({
                           <button
                             key={`transition-${clip.id}`}
                             type="button"
-                            className={`transition-badge${clip.transitionIn === 'none' ? ' empty' : ''}`}
+                            className={cn('transition-badge absolute top-0.5 z-[12] -translate-x-1/2 cursor-pointer whitespace-nowrap rounded-full border border-hairline-strong bg-surface-4 px-1.5 py-px text-[8.5px] font-extrabold tracking-[0.04em] text-ink hover:border-accent hover:text-accent-hover', clip.transitionIn === 'none' && 'border-dashed opacity-55 hover:opacity-100')}
                             style={{ left: Math.max(4, clip.start * pxPerSec) }}
                             onClick={(e) => { e.stopPropagation(); cycleTransition(clip); }}
                             title={`Transition in: ${TRANSITION_LABEL[clip.transitionIn]} — click to cycle`}
@@ -762,9 +788,9 @@ export default function Timeline({
             </div>
           ))}
 
-          {empty && <div className="timeline-empty">Add media from the left panel to start your timeline.</div>}
-          {snapLineAt !== null && <div className="snap-line" style={{ left: 56 + snapLineAt * pxPerSec }} aria-hidden="true" />}
-          <div className="playhead" style={{ left: 56 + currentTime * pxPerSec }} />
+          {empty && <div className="pointer-events-none absolute bottom-0 left-14 right-0 top-[30px] flex items-center justify-center text-[12.5px] text-ink-subtle">Add media from the left panel to start your timeline.</div>}
+          {snapLineAt !== null && <div className="pointer-events-none absolute inset-y-0 z-[9] w-px bg-accent shadow-[0_0_8px_var(--accent)] before:absolute before:-left-[3.5px] before:top-0 before:border-4 before:border-transparent before:border-t-accent before:content-['']" style={{ left: 56 + snapLineAt * pxPerSec }} aria-hidden="true" />}
+          <div className="playhead pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-accent before:absolute before:-left-1.5 before:-top-px before:h-0 before:w-0 before:border-x-[7px] before:border-t-[9px] before:border-x-transparent before:border-t-accent before:content-['']" style={{ left: 56 + currentTime * pxPerSec }} />
         </div>
       </div>
     </section>

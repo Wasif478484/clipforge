@@ -27,7 +27,7 @@ test('templates menu closes on outside click', async ({ page }) => {
   await openStudio(page);
   await page.getByRole('button', { name: /templates/i }).click();
   await expect(page.getByRole('menu', { name: /templates/i })).toBeVisible();
-  await page.locator('.timeline-title').click();
+  await page.getByRole('region', { name: 'Timeline' }).click({ position: { x: 8, y: 8 } });
   await expect(page.getByRole('menu', { name: /templates/i })).toBeHidden();
 });
 
