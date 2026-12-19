@@ -2,7 +2,7 @@ import type { Aspect } from '../types';
 import type { VideoTemplate } from '../lib/templates';
 import { Logo, TypeIcon } from '../icons';
 import type { ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { StorageDiagnostics } from '../lib/storage';
 import { formatBytes } from '../lib/storage';
 import { isFfmpegLoaded } from '../lib/exporter';
@@ -102,13 +102,13 @@ export default function TopBar({
   storageStatus, onImportCaptions, onExportCaptions, saveState = 'saved', onCommandPalette, onShare, shareBusy = false,
   onFreezeFrame, onAddAdjustment, onApplyTemplate, onReframe, multiExport,
 }: Props) {
-  const [exportFormat, setExportFormat] = useState<'webm' | 'mp4'>(defaultExportFormat);
-  const [quality, setQuality] = useState<ExportQuality>('1080p');
+  const [exportFormat, setExportFormat] = useState<'webm' | 'mp4'>(defaultExportFormat);  const [quality, setQuality] = useState<ExportQuality>('1080p');
   const [bitrate, setBitrate] = useState(8_000_000);
   const [showExport, setShowExport] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const loadInputRef = useRef<HTMLInputElement | null>(null);
   const captionsInputRef = useRef<HTMLInputElement | null>(null);
+  const templatesLabelId = useId();
   const exporting = exportProgress !== null || mp4Busy;
   const statusLabel = { saved: 'Saved', saving: 'Saving…', unsaved: 'Unsaved changes', failed: 'Save failed' }[saveState];
   const saveDot = saveState === 'failed' ? 'bg-destructive' : saveState === 'saved' ? 'bg-success' : 'bg-amber';
@@ -161,19 +161,22 @@ export default function TopBar({
           {onFreezeFrame && <Tip label="Capture the current frame as an image clip"><Button variant="ghost" size="sm" onClick={onFreezeFrame}>Freeze</Button></Tip>}
           {onAddAdjustment && <Tip label="Add a filter adjustment layer on V2"><Button variant="ghost" size="sm" onClick={onAddAdjustment}>Adjust</Button></Tip>}
           {onApplyTemplate && (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="data-[state=open]:border-accent data-[state=open]:text-accent">Templates ▾</Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-[230px]">
+            <div className="sticker-wrap">
+              <span id={templatesLabelId} className="sr-only">Starter templates</span>
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="sm" className="data-[state=open]:border-accent data-[state=open]:text-accent">Templates ▾</Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent aria-labelledby={templatesLabelId} align="start" className="w-[230px]">
                 {STARTER_TEMPLATES.map((template) => (
                   <DropdownMenuItem key={template.id} onSelect={() => onApplyTemplate(template)} className="flex-col items-start gap-0.5">
                     <strong className="text-[12px]">{template.name}</strong>
                     <span className="text-[10.5px] font-normal text-ink-subtle">{template.desc}</span>
                   </DropdownMenuItem>
                 ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           )}
           {onAddSticker && (
             <DropdownMenu modal={false}>

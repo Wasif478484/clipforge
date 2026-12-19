@@ -83,7 +83,7 @@ export default function MediaPanel({
     && asset.name.toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
-    <aside className="relative flex min-h-0 flex-col overflow-hidden border-r border-hairline bg-surface-1" aria-label="Media browser">
+    <aside className="relative flex min-h-0 flex-col overflow-hidden border-r border-hairline bg-surface-1 max-[720px]:max-h-[34vh]" aria-label="Media browser">
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="border-b border-hairline p-4">
           <h2 className="m-0 mb-3 flex items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink-subtle">

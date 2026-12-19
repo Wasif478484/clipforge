@@ -175,7 +175,7 @@ export default function Inspector({
   }, [width]);
 
   return (
-    <aside className="relative flex min-h-0 flex-col overflow-hidden border-l border-hairline bg-surface-1">
+    <aside className="relative flex min-h-0 flex-col overflow-hidden border-l border-hairline bg-surface-1 max-[720px]:max-h-[40vh]">
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="border-b border-hairline p-4 last:border-b-0">
           <h2 className="m-0 mb-3 text-[11px] font-extrabold uppercase tracking-[0.14em] text-ink-subtle">Inspector</h2>
