@@ -15,7 +15,8 @@ test('MP4 export runs the offline WebCodecs path and downloads a playable file',
   const exportButton = page.getByRole('button', { name: 'Export', exact: true });
   await expect(exportButton).toBeEnabled();
   await exportButton.click();
-  await page.getByLabel('Format').selectOption('mp4');
+  await page.getByLabel('Format').click();
+  await page.getByRole('option', { name: 'MP4' }).click();
   await page.getByRole('button', { name: 'Start export' }).click();
 
   // The offline path announces itself; the recorder+ffmpeg fallback would not.

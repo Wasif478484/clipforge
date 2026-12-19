@@ -1,12 +1,21 @@
 import type { Aspect } from '../types';
 import type { VideoTemplate } from '../lib/templates';
 import { Logo, TypeIcon } from '../icons';
-import { ACCENT } from '../theme';
+import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import type { StorageDiagnostics } from '../lib/storage';
 import { formatBytes } from '../lib/storage';
 import { isFfmpegLoaded } from '../lib/exporter';
 import ExportLoader from './ExportLoader';
+import { ACCENT } from '../theme';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 interface Props {
   projectName: string;
@@ -59,6 +68,8 @@ const STARTER_TEMPLATES: VideoTemplate[] = [
     scaffold: { kicker: 'F R O M   T H E   P O D C A S T', title: '"THE ONE-LINE QUOTE"', subtitle: 'Speaker name · Episode 12', handle: '@you', accent: ACCENT } },
 ];
 
+const STICKERS = ['😀', '😂', '🥹', '😍', '🤩', '😎', '🥳', '🔥', '⭐', '❤️', '💯', '👍', '🎉', '✨'];
+
 /** The shortcuts the editor actually registers (see useKeyboardShortcuts + ruler). */
 const SHORTCUTS: [string, string][] = [
   ['Space', 'Play / pause'],
@@ -75,10 +86,14 @@ const SHORTCUTS: [string, string][] = [
   ['?', 'Toggle this sheet'],
 ];
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-const focusablesIn = (root: HTMLElement): HTMLElement[] =>
-  Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.tabIndex >= 0);
+function Tip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 export default function TopBar({
   projectName, onProjectNameChange, aspect, onAspectChange, onExport, onExportMp4,
@@ -91,18 +106,12 @@ export default function TopBar({
   const [quality, setQuality] = useState<ExportQuality>('1080p');
   const [bitrate, setBitrate] = useState(8_000_000);
   const [showExport, setShowExport] = useState(false);
-  const [showMore, setShowMore] = useState(false);
-  const [showStickers, setShowStickers] = useState(false);
-  const [showTemplates, setShowTemplates] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
-  const exportButtonRef = useRef<HTMLButtonElement | null>(null);
-  const exportDialogRef = useRef<HTMLElement | null>(null);
-  const moreButtonRef = useRef<HTMLButtonElement | null>(null);
-  const moreMenuRef = useRef<HTMLDivElement | null>(null);
-  const templatesButtonRef = useRef<HTMLButtonElement | null>(null);
-  const templatesMenuRef = useRef<HTMLDivElement | null>(null);
+  const loadInputRef = useRef<HTMLInputElement | null>(null);
+  const captionsInputRef = useRef<HTMLInputElement | null>(null);
   const exporting = exportProgress !== null || mp4Busy;
   const statusLabel = { saved: 'Saved', saving: 'Saving…', unsaved: 'Unsaved changes', failed: 'Save failed' }[saveState];
+  const saveDot = saveState === 'failed' ? 'bg-destructive' : saveState === 'saved' ? 'bg-success' : 'bg-amber';
   const storageLabel = storageStatus?.available
     ? `${storageStatus.isLow ? 'Low storage' : 'Storage'} · ${formatBytes(storageStatus.freeBytes)} free`
     : 'Storage unavailable';
@@ -113,229 +122,234 @@ export default function TopBar({
     else onExport(quality, bitrate);
   };
 
-  // Export dialog: focus the first control, trap Tab, close on Escape,
-  // and hand focus back to the Export button on close.
-  useEffect(() => {
-    if (!showExport) return;
-    const dialog = exportDialogRef.current;
-    if (!dialog) return;
-    const trigger = exportButtonRef.current;
-    focusablesIn(dialog)[0]?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setShowExport(false);
-        return;
-      }
-      if (event.key !== 'Tab') return;
-      const items = focusablesIn(dialog);
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    dialog.addEventListener('keydown', onKeyDown);
-    return () => {
-      dialog.removeEventListener('keydown', onKeyDown);
-      trigger?.focus();
-    };
-  }, [showExport]);
-
-  // `?` toggles the shortcut sheet anywhere outside a text field; Escape closes it.
+  // `?` toggles the shortcut sheet anywhere outside a text field; the Dialog
+  // itself handles Escape and focus return.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (event.key === '?') { event.preventDefault(); setShowShortcuts((value) => !value); }
-      else if (event.key === 'Escape') setShowShortcuts(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // ••• menu: close on Escape (returning focus to the trigger) or outside click.
-  useEffect(() => {
-    if (!showMore) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (moreMenuRef.current?.contains(target) || moreButtonRef.current?.contains(target)) return;
-      setShowMore(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setShowMore(false);
-      moreButtonRef.current?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [showMore]);
-
-  // Templates menu: close on Escape (returning focus to the trigger) or outside click.
-  useEffect(() => {
-    if (!showTemplates) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (templatesMenuRef.current?.contains(target) || templatesButtonRef.current?.contains(target)) return;
-      setShowTemplates(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setShowTemplates(false);
-      templatesButtonRef.current?.focus();
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [showTemplates]);
-
   return (
-    <>
-      <header className="topbar">
-        <div className="brand" title="ClipForge - open-source video editor"><Logo size={24} />Clip<span className="dot">Forge</span></div>
-        {onHome && <button className="btn ghost small" onClick={onHome}>Home</button>}
-        <div className="project-group">
-          <input className="project-name" value={projectName} onChange={(e) => onProjectNameChange(e.target.value)} aria-label="Project name" spellCheck={false} />
-          <span className={`save-state ${saveState}`} role="status"><span className="save-state-dot" />{statusLabel}</span>
+    <TooltipProvider>
+      <header className="z-20 flex h-14 shrink-0 items-center gap-1.5 border-b border-hairline bg-surface-1/90 px-3 backdrop-blur-md">
+        <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-[17px] font-extrabold tracking-wide" title="ClipForge - open-source video editor">
+          <Logo size={24} />Clip<span className="text-accent">Forge</span>
         </div>
-        <div className="toolbar-group">
-          {onUndo && <button className="btn ghost small" onClick={onUndo} title="Undo (Ctrl+Z)">Undo</button>}
-          {onRedo && <button className="btn ghost small" onClick={onRedo} title="Redo (Ctrl+Shift+Z)">Redo</button>}
-          <button className="btn ghost small" onClick={onAddText}><TypeIcon size={15} />Text</button>
-          {onFreezeFrame && <button className="btn ghost small" onClick={onFreezeFrame} title="Capture the current frame as an image clip at the playhead">Freeze</button>}
-          {onAddAdjustment && <button className="btn ghost small" onClick={onAddAdjustment} title="Add a filter adjustment layer on V2">Adjust</button>}
+        {onHome && <Button variant="ghost" size="sm" onClick={onHome}>Home</Button>}
+        <div className="flex min-w-0 flex-[0_1_240px] items-center gap-2">
+          <Input
+            className="h-8 w-0 min-w-0 flex-1 border-transparent bg-transparent px-2.5 text-[13px] font-semibold hover:border-hairline focus-visible:border-accent focus-visible:bg-surface-2 focus-visible:ring-0"
+            value={projectName}
+            onChange={(e) => onProjectNameChange(e.target.value)}
+            aria-label="Project name"
+            spellCheck={false}
+          />
+          <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-bold text-ink-muted" role="status" title={statusLabel}>
+            <span className={cn('size-1.5 rounded-full', saveDot)} />
+            <span className="hidden 2xl:inline">{statusLabel}</span>
+          </span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1 [&_button]:px-2">
+          {onUndo && <Tip label="Undo (Ctrl+Z)"><Button variant="ghost" size="sm" onClick={onUndo}>Undo</Button></Tip>}
+          {onRedo && <Tip label="Redo (Ctrl+Shift+Z)"><Button variant="ghost" size="sm" onClick={onRedo}>Redo</Button></Tip>}
+          <Tip label="Add a text layer"><Button variant="ghost" size="sm" onClick={onAddText}><TypeIcon size={15} />Text</Button></Tip>
+          {onFreezeFrame && <Tip label="Capture the current frame as an image clip"><Button variant="ghost" size="sm" onClick={onFreezeFrame}>Freeze</Button></Tip>}
+          {onAddAdjustment && <Tip label="Add a filter adjustment layer on V2"><Button variant="ghost" size="sm" onClick={onAddAdjustment}>Adjust</Button></Tip>}
           {onApplyTemplate && (
-            <div className="sticker-wrap">
-              <button ref={templatesButtonRef} className={`btn ghost small${showTemplates ? ' active' : ''}`} onClick={() => setShowTemplates((value) => !value)} aria-expanded={showTemplates} aria-haspopup="menu" title="Starter templates">
-                Templates ▾
-              </button>
-              {showTemplates && (
-                <div ref={templatesMenuRef} className="sticker-menu template-menu" role="menu" aria-label="Starter templates">
-                  {STARTER_TEMPLATES.map((template) => (
-                    <button key={template.id} role="menuitem" className="template-item" onClick={() => { onApplyTemplate(template); setShowTemplates(false); }}>
-                      <strong>{template.name}</strong>
-                      <span>{template.desc}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="data-[state=open]:border-accent data-[state=open]:text-accent">Templates ▾</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-[230px]">
+                {STARTER_TEMPLATES.map((template) => (
+                  <DropdownMenuItem key={template.id} onSelect={() => onApplyTemplate(template)} className="flex-col items-start gap-0.5">
+                    <strong className="text-[12px]">{template.name}</strong>
+                    <span className="text-[10.5px] font-normal text-ink-subtle">{template.desc}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           {onAddSticker && (
-            <div className="sticker-wrap">
-              <button
-                className={`btn ghost small${showStickers ? ' active' : ''}`}
-                onClick={() => setShowStickers((value) => !value)}
-                aria-expanded={showStickers}
-                aria-haspopup="menu"
-                title="Add an emoji sticker to the canvas"
-              >
-                Sticker ▾
-              </button>
-              {showStickers && (
-                <div className="sticker-menu" role="menu">
-                  {['😀', '😂', '🥹', '😍', '🤩', '😎', '🥳', '🔥', '⭐', '❤️', '💯', '👍', '🎉', '✨'].map((emoji) => (
-                    <button
-                      key={emoji}
-                      role="menuitem"
-                      className="sticker-item"
-                      onClick={() => { onAddSticker(emoji); setShowStickers(false); }}
-                      title={`Add ${emoji}`}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="data-[state=open]:border-accent data-[state=open]:text-accent">Sticker ▾</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="grid grid-cols-5 gap-0.5">
+                {STICKERS.map((emoji) => (
+                  <DropdownMenuItem key={emoji} onSelect={() => onAddSticker(emoji)} className="size-8 justify-center p-0 text-[17px]" title={`Add ${emoji}`}>
+                    {emoji}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
-        {storageStatus && <div className={`storage-indicator ${storageStatus.isLow ? 'warning' : ''}`} title={storageLabel}><span className="storage-dot" /><span>{storageLabel}</span></div>}
-        <div className="spacer" />
-        {onCommandPalette && <button className="btn ghost small command-trigger" onClick={onCommandPalette} title="Open command palette (Ctrl/Cmd+K)">⌘K</button>}
-        <button className="btn ghost small" onClick={() => setShowShortcuts(true)} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
-        <div className="segmented" role="group" aria-label="Aspect ratio">
-          {(['16:9', '9:16', '1:1'] as Aspect[]).map((a) => <button key={a} className={aspect === a ? 'active' : ''} onClick={() => onAspectChange(a)}>{a}</button>)}
-        </div>
-        {onReframe && <button className="btn ghost small" onClick={onReframe} title="Auto-pan the selected clip to 9:16 using subject tracking">Reframe 9:16</button>}
-        {exporting && <button className="btn danger small" onClick={onCancelExport}>Cancel</button>}
-        <button ref={exportButtonRef} className="btn" onClick={() => setShowExport(true)} disabled={!canExport || exporting}>
-          {exporting ? <><ExportLoader size={16} /> {Math.round((exportProgress ?? 0) * 100)}%</> : 'Export'}
-        </button>
-        <button
-          ref={moreButtonRef}
-          className="btn ghost small more-button"
-          onClick={() => setShowMore((value) => !value)}
-          aria-haspopup="menu"
-          aria-expanded={showMore}
-          aria-controls="topbar-more-menu"
-          aria-label="More project actions"
-        >•••</button>
-        {showMore && (
-          <div className="topbar-menu" id="topbar-more-menu" role="menu" aria-label="Project actions" ref={moreMenuRef}>
-            {onSaveProject && <button role="menuitem" onClick={onSaveProject}>Save project file</button>}
-            {onSaveToRecent && <button role="menuitem" onClick={() => void onSaveToRecent()}>Save to recents</button>}
-            {onShare && <button role="menuitem" onClick={onShare} disabled={shareBusy}>{shareBusy ? 'Publishing…' : 'Share link…'}</button>}
-            {onLoadProject && <label role="menuitem">Load project<input type="file" accept=".clipforge.json,application/json" hidden onChange={(e) => { if (e.target.files?.[0]) onLoadProject(e.target.files[0]); e.target.value = ''; }} /></label>}
-            {onImportCaptions && <label role="menuitem">Import captions<input type="file" accept=".srt,.vtt,text/vtt,application/x-subrip" hidden onChange={(e) => { if (e.target.files?.[0]) onImportCaptions(e.target.files[0]); e.target.value = ''; }} /></label>}
-            {onExportCaptions && <><button role="menuitem" onClick={() => onExportCaptions('srt')}>Export SRT</button><button role="menuitem" onClick={() => onExportCaptions('vtt')}>Export VTT</button></>}
+        {storageStatus && (
+          <div
+            className={cn(
+              'hidden shrink-0 items-center gap-1.5 rounded-full border px-1.5 py-1 text-[11px] font-bold md:inline-flex 2xl:gap-2 2xl:px-2.5',
+              storageStatus.isLow ? 'border-destructive/35 bg-destructive/10 text-destructive' : 'border-hairline-strong bg-surface-2 text-ink-muted',
+            )}
+            title={storageLabel}
+          >
+            <span className={cn('size-2 rounded-full', storageStatus.isLow ? 'bg-destructive' : 'bg-success')} />
+            <span className="hidden 2xl:inline">{storageLabel}</span>
           </div>
         )}
-      </header>
-      {showExport && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowExport(false); }}>
-          <section ref={exportDialogRef} className="modal export-dialog" role="dialog" aria-modal="true" aria-labelledby="export-title">
-            <div className="modal-head"><div><h2 id="export-title">Export video</h2><p>Choose a delivery format for your local render.</p></div><button className="btn ghost small" onClick={() => setShowExport(false)}>Close</button></div>
-            <div className="export-grid">
-              <label>Format<select value={exportFormat} onChange={(e) => setExportFormat(e.target.value as 'webm' | 'mp4')}><option value="webm">WebM</option><option value="mp4">MP4</option></select></label>
-              <label>Resolution<select value={quality} onChange={(e) => setQuality(e.target.value as ExportQuality)}><option value="720p">720p</option><option value="1080p">1080p</option><option value="4K">4K</option></select></label>
-              <label>Bitrate<select value={bitrate} onChange={(e) => setBitrate(Number(e.target.value))}><option value={2_000_000}>Low</option><option value={8_000_000}>Medium</option><option value={16_000_000}>High</option></select></label>
-              <div className="export-estimate"><strong>{quality} · {aspect}</strong><span>Estimated output depends on duration, motion, and bitrate.</span><span className="muted-note">Export runs locally on this device.</span></div>
-            </div>
-            {multiExport && (
-              <div className="export-quick" role="group" aria-label="Quick exports">
-                <button className="btn ghost small" disabled={exporting} onClick={() => { setShowExport(false); multiExport.onPng(); }}>Save frame (PNG)</button>
-                <button className="btn ghost small" disabled={exporting} onClick={() => { setShowExport(false); multiExport.onAudio('wav'); }}>Audio (WAV)</button>
-                {isFfmpegLoaded() && <button className="btn ghost small" disabled={exporting} onClick={() => { setShowExport(false); multiExport.onAudio('mp3'); }}>Audio (MP3)</button>}
-                <button className="btn ghost small" disabled={exporting} onClick={() => { setShowExport(false); multiExport.onGif(); }}>Animated GIF</button>
-                <span className="export-quick-note">
-                  {isFfmpegLoaded()
-                    ? 'GIF: 12 fps, 480 px wide, first 10 s of the timeline.'
-                    : 'GIF: 12 fps, 480 px wide, first 10 s. MP3 unlocks once the FFmpeg core is loaded (first GIF export).'}
-                </span>
-              </div>
+        <div className="min-w-0 flex-1" />
+        {onCommandPalette && (
+          <Tip label="Command palette (Ctrl/Cmd+K)">
+            <Button variant="ghost" size="sm" className="font-mono" onClick={onCommandPalette} data-command-trigger>⌘K</Button>
+          </Tip>
+        )}
+        <Tip label="Keyboard shortcuts (?)">
+          <Button variant="ghost" size="sm" onClick={() => setShowShortcuts(true)} aria-label="Keyboard shortcuts">?</Button>
+        </Tip>
+        <div className="flex shrink-0 items-center gap-0.5 rounded-full border border-hairline-strong bg-surface-1 p-0.5" role="group" aria-label="Aspect ratio">
+          {(['16:9', '9:16', '1:1'] as Aspect[]).map((a) => (
+            <button
+              key={a}
+              aria-pressed={aspect === a}
+              onClick={() => onAspectChange(a)}
+              className={cn(
+                'rounded-full px-2 py-0.5 text-[11px] font-bold text-ink-muted transition-colors hover:text-ink',
+                aspect === a && 'bg-accent text-on-accent hover:text-on-accent',
+              )}
+            >
+              {a}
+            </button>
+          ))}
+        </div>
+        {onReframe && <Tip label="Auto-pan the selected clip to 9:16 using subject tracking"><Button variant="ghost" size="sm" onClick={onReframe}>Reframe 9:16</Button></Tip>}
+        {exporting && <Button variant="destructive" size="sm" onClick={onCancelExport}>Cancel</Button>}
+        <Button size="sm" onClick={() => setShowExport(true)} disabled={!canExport || exporting} data-export-trigger>
+          {exporting ? <><ExportLoader size={16} /> {Math.round((exportProgress ?? 0) * 100)}%</> : 'Export'}
+        </Button>
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm" aria-label="More project actions">•••</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {onSaveProject && <DropdownMenuItem onSelect={onSaveProject}>Save project file</DropdownMenuItem>}
+            {onSaveToRecent && <DropdownMenuItem onSelect={() => void onSaveToRecent()}>Save to recents</DropdownMenuItem>}
+            {onShare && <DropdownMenuItem disabled={shareBusy} onSelect={onShare}>{shareBusy ? 'Publishing…' : 'Share link…'}</DropdownMenuItem>}
+            {(onLoadProject || onImportCaptions || onExportCaptions) && <DropdownMenuSeparator />}
+            {onLoadProject && <DropdownMenuItem onSelect={() => loadInputRef.current?.click()}>Load project</DropdownMenuItem>}
+            {onImportCaptions && <DropdownMenuItem onSelect={() => captionsInputRef.current?.click()}>Import captions</DropdownMenuItem>}
+            {onExportCaptions && (
+              <>
+                <DropdownMenuItem onSelect={() => onExportCaptions('srt')}>Export SRT</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onExportCaptions('vtt')}>Export VTT</DropdownMenuItem>
+              </>
             )}
-            <div className="modal-actions"><button className="btn ghost" onClick={() => setShowExport(false)}>Cancel</button><button className="btn" onClick={startExport}>Start export</button></div>
-          </section>
-        </div>
-      )}
-      {showShortcuts && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowShortcuts(false); }}>
-          <section className="modal shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
-            <div className="modal-head">
-              <div><h2 id="shortcuts-title">Keyboard shortcuts</h2><p>Everything the editor listens for.</p></div>
-              <button className="btn ghost small" onClick={() => setShowShortcuts(false)}>Close</button>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {onLoadProject && (
+          <input ref={loadInputRef} type="file" accept=".clipforge.json,application/json" hidden
+            onChange={(e) => { if (e.target.files?.[0]) onLoadProject(e.target.files[0]); e.target.value = ''; }} />
+        )}
+        {onImportCaptions && (
+          <input ref={captionsInputRef} type="file" accept=".srt,.vtt,text/vtt,application/x-subrip" hidden
+            onChange={(e) => { if (e.target.files?.[0]) onImportCaptions(e.target.files[0]); e.target.value = ''; }} />
+        )}
+      </header>
+
+      <Dialog open={showExport} onOpenChange={setShowExport}>
+        <DialogContent aria-labelledby="export-title">
+          <DialogHeader>
+            <div className="grid gap-1">
+              <DialogTitle id="export-title">Export video</DialogTitle>
+              <DialogDescription>Choose a delivery format for your local render.</DialogDescription>
             </div>
-            <dl className="shortcut-grid">
-              {SHORTCUTS.map(([keys, label]) => (
-                <div key={keys}><dt><span className="kbd">{keys}</span></dt><dd>{label}</dd></div>
-              ))}
-            </dl>
-          </section>
-        </div>
-      )}
-    </>
+            <Button variant="ghost" size="sm" onClick={() => setShowExport(false)}>Close</Button>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="export-format">Format</Label>
+              <Select value={exportFormat} onValueChange={(v) => setExportFormat(v as 'webm' | 'mp4')}>
+                <SelectTrigger id="export-format"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="webm">WebM</SelectItem>
+                  <SelectItem value="mp4">MP4</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="export-quality">Resolution</Label>
+              <Select value={quality} onValueChange={(v) => setQuality(v as ExportQuality)}>
+                <SelectTrigger id="export-quality"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="720p">720p</SelectItem>
+                  <SelectItem value="1080p">1080p</SelectItem>
+                  <SelectItem value="4K">4K</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="export-bitrate">Bitrate</Label>
+              <Select value={String(bitrate)} onValueChange={(v) => setBitrate(Number(v))}>
+                <SelectTrigger id="export-bitrate"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="2000000">Low</SelectItem>
+                  <SelectItem value="8000000">Medium</SelectItem>
+                  <SelectItem value="16000000">High</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col justify-center gap-1 rounded-md border border-hairline bg-surface-2 px-3 py-2">
+              <strong className="text-[12px] tabular-nums">{quality} · {aspect}</strong>
+              <span className="text-[11px] leading-relaxed text-ink-muted">Estimated output depends on duration, motion, and bitrate.</span>
+              <span className="text-[11px] text-ink-subtle">Export runs locally on this device.</span>
+            </div>
+          </div>
+          {multiExport && (
+            <div className="grid gap-2" role="group" aria-label="Quick exports">
+              <div className="flex flex-wrap gap-2">
+                <Button variant="ghost" size="sm" disabled={exporting} onClick={() => { setShowExport(false); multiExport.onPng(); }}>Save frame (PNG)</Button>
+                <Button variant="ghost" size="sm" disabled={exporting} onClick={() => { setShowExport(false); multiExport.onAudio('wav'); }}>Audio (WAV)</Button>
+                {isFfmpegLoaded() && <Button variant="ghost" size="sm" disabled={exporting} onClick={() => { setShowExport(false); multiExport.onAudio('mp3'); }}>Audio (MP3)</Button>}
+                <Button variant="ghost" size="sm" disabled={exporting} onClick={() => { setShowExport(false); multiExport.onGif(); }}>Animated GIF</Button>
+              </div>
+              <span className="text-[11px] leading-relaxed text-ink-subtle">
+                {isFfmpegLoaded()
+                  ? 'GIF: 12 fps, 480 px wide, first 10 s of the timeline.'
+                  : 'GIF: 12 fps, 480 px wide, first 10 s. MP3 unlocks once the FFmpeg core is loaded (first GIF export).'}
+              </span>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setShowExport(false)}>Cancel</Button>
+            <Button onClick={startExport}>Start export</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showShortcuts} onOpenChange={setShowShortcuts}>
+        <DialogContent aria-labelledby="shortcuts-title">
+          <DialogHeader>
+            <div className="grid gap-1">
+              <DialogTitle id="shortcuts-title">Keyboard shortcuts</DialogTitle>
+              <DialogDescription>Everything the editor listens for.</DialogDescription>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setShowShortcuts(false)}>Close</Button>
+          </DialogHeader>
+          <dl className="grid gap-1.5">
+            {SHORTCUTS.map(([keys, label]) => (
+              <div key={keys} className="flex items-center justify-between gap-4 rounded-sm px-1 py-1 text-[12px]">
+                <dt><span className="inline-block rounded border border-hairline-strong bg-surface-3 px-1.5 font-mono text-[10.5px] text-ink">{keys}</span></dt>
+                <dd className="m-0 text-right text-ink-muted">{label}</dd>
+              </div>
+            ))}
+          </dl>
+        </DialogContent>
+      </Dialog>
+    </TooltipProvider>
   );
 }
+

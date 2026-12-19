@@ -259,7 +259,7 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
-      <AnimatePresence onExitComplete={() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>('.command-trigger')?.focus(); }}>
+      <AnimatePresence onExitComplete={() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-command-trigger]')?.focus(); }}>
         {commandOpen && (
           <motion.div className="modal-backdrop" role="presentation" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} onMouseDown={(e) => { if (e.target === e.currentTarget) setCommandOpen(false); }}>
             <motion.section className="modal command-palette" role="dialog" aria-modal="true" aria-labelledby="command-title" initial={{ opacity: 0, scale: 0.96, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98, y: 6 }} transition={{ duration: 0.22, ease: [0.22, 0.8, 0.26, 1] }} onKeyDown={(event) => {
@@ -281,7 +281,7 @@ export default function App() {
               <button onClick={() => { actions.setOutPointAtPlayhead(); setCommandOpen(false); }}>Set out point <span>O</span></button>
               <button onClick={() => { setSnapEnabled((value) => !value); setCommandOpen(false); }}>Toggle snapping <span>Snap</span></button>
               <button onClick={() => { void project.saveToRecent(); setCommandOpen(false); }}>Save to recents <span>Ctrl+S</span></button>
-              <button onClick={() => { setCommandOpen(false); setTimeout(() => document.querySelector<HTMLButtonElement>('.topbar .btn:not(.ghost)')?.click(), 0); }}>Open export <span>Export</span></button>
+              <button onClick={() => { setCommandOpen(false); setTimeout(() => document.querySelector<HTMLButtonElement>('[data-export-trigger]')?.click(), 0); }}>Open export <span>Export</span></button>
             </div>
             </motion.section>
           </motion.div>

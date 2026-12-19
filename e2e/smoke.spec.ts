@@ -26,9 +26,20 @@ test('studio shell renders preview, transport and timeline after launch', async 
 test('templates menu closes on outside click', async ({ page }) => {
   await openStudio(page);
   await page.getByRole('button', { name: /templates/i }).click();
-  await expect(page.getByRole('menu', { name: 'Starter templates' })).toBeVisible();
+  await expect(page.getByRole('menu', { name: /templates/i })).toBeVisible();
   await page.locator('.timeline-title').click();
-  await expect(page.getByRole('menu', { name: 'Starter templates' })).toBeHidden();
+  await expect(page.getByRole('menu', { name: /templates/i })).toBeHidden();
+});
+
+test('templates menu closes on Escape and returns focus', async ({ page }) => {
+  await openStudio(page);
+  const trigger = page.getByRole('button', { name: /templates/i });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu', { name: /templates/i })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: /templates/i })).toBeHidden();
+  await expect(trigger).toBeFocused();
 });
 
 test('no horizontal overflow at 1280x800', async ({ page }) => {
@@ -46,3 +57,4 @@ test('no horizontal overflow at 1280x800', async ({ page }) => {
   const editor = await measure();
   expect(editor.scroll, 'editor overflows horizontally').toBeLessThanOrEqual(editor.inner);
 });
+
