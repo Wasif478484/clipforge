@@ -2,6 +2,21 @@ import { useEffect, useRef, useState } from 'react';
 import { DownloadIcon, TrashIcon, PlusIcon } from '../icons';
 import { downloadBlob, uid } from '../util';
 import { ACCENT } from '../theme';
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Slider } from '@/components/ui/slider';
+
+/** Label + slider row used throughout the image editor side panel. */
+function Range({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange: (value: number) => void }) {
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-[11px] font-bold text-ink-muted">{label}</span>
+      <Slider aria-label={label.split(' — ')[0]} min={min} max={max} step={step} value={[value]} onValueChange={([next]) => onChange(next)} />
+    </div>
+  );
+}
 
 interface Adjustments {
   brightness: number; contrast: number; saturation: number; hue: number;
@@ -649,59 +664,63 @@ export default function ImageEditor({ initialImage, initialName, onClose, onExpo
 
   if (!source) {
     return (
-      <div className="img-editor">
-        <div className="img-loading">Loading image…</div>
+      <div className="flex h-full flex-col overflow-hidden bg-canvas">
+        <div className="m-auto text-[13px] text-ink-muted">Loading image…</div>
       </div>
     );
   }
 
   return (
-    <div className="img-editor">
-      <div className="img-topbar">
-        <button className="btn ghost small" onClick={onClose}>← Back</button>
-        <div className="img-title">{sourceName} · {canvasSize.w}×{canvasSize.h}</div>
-        <div className="img-tools">
+    <div className="flex h-full flex-col overflow-hidden bg-canvas">
+      <div className="flex flex-wrap items-center gap-2 border-b border-hairline bg-surface-1 px-3.5 py-2.5">
+        <Button variant="ghost" size="sm" onClick={onClose}>← Back</Button>
+        <div className="truncate whitespace-nowrap text-[12px] font-extrabold tracking-wide text-ink-muted">{sourceName} · {canvasSize.w}×{canvasSize.h}</div>
+        <div className="flex flex-wrap items-center gap-1">
           {(['select', 'crop', 'brush', 'eraser', 'clone', 'text', 'rect', 'circle', 'line', 'arrow'] as Tool[]).map((t) => (
-            <button key={t} className={`icon-btn ${tool === t ? 'active' : ''}`} onClick={() => setTool(t)} title={t}>
+            <Button key={t} variant="ghost" size="icon" className={cn('size-[34px] rounded-lg text-[18px]', tool === t && 'border-accent bg-accent-soft text-accent-hover')} onClick={() => setTool(t)} title={t}>
               <ToolIcon tool={t} />
-            </button>
+            </Button>
           ))}
         </div>
-        <div className="spacer" />
-        <button className="btn ghost small" onClick={removeBackground} disabled={bgRemoving}>
+        <div className="min-w-0 flex-1" />
+        <Button variant="ghost" size="sm" onClick={removeBackground} disabled={bgRemoving}>
           {bgRemoving ? 'Removing…' : 'Remove BG'}
-        </button>
-        <select className="fmt-select" value={exportFmt} onChange={(e) => setExportFmt(e.target.value as 'png' | 'jpeg' | 'webp')}>
-          <option value="png">PNG</option>
-          <option value="jpeg">JPEG</option>
-          <option value="webp">WebP</option>
-        </select>
-        <input type="range" min={0.5} max={1} step={0.01} value={exportQuality} onChange={(e) => setExportQuality(Number(e.target.value))} style={{ width: 80 }} title="Quality" />
-        <button className="btn" onClick={exportImage}><DownloadIcon size={15} /> Export</button>
+        </Button>
+        <Select value={exportFmt} onValueChange={(value) => setExportFmt(value as 'png' | 'jpeg' | 'webp')}>
+          <SelectTrigger className="w-[86px]" aria-label="Export format"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="png">PNG</SelectItem>
+            <SelectItem value="jpeg">JPEG</SelectItem>
+            <SelectItem value="webp">WebP</SelectItem>
+          </SelectContent>
+        </Select>
+        <Slider className="w-20" aria-label="Export quality" min={0.5} max={1} step={0.01} value={[exportQuality]} onValueChange={([value]) => setExportQuality(value)} />
+        <Button onClick={exportImage}><DownloadIcon size={15} /> Export</Button>
       </div>
 
-      <div className="img-workspace">
-        <div className="img-canvas-wrap">
+      <div className="flex min-h-0 flex-1">
+        <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-canvas p-5">
           <canvas
             ref={canvasRef}
-            style={{ maxWidth: '100%', maxHeight: '100%', cursor: tool === 'brush' || tool === 'eraser' ? 'crosshair' : tool === 'crop' ? 'crosshair' : 'default' }}
+            className="max-h-full max-w-full rounded-lg border border-hairline"
+            style={{ cursor: tool === 'brush' || tool === 'eraser' ? 'crosshair' : tool === 'crop' ? 'crosshair' : 'default' }}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
           />
           {tool === 'crop' && cropRect && cropRect.w !== 0 && (
-            <div className="img-crop-actions">
-              <button className="btn small" onClick={applyCrop}>Apply crop</button>
-              <button className="btn ghost small" onClick={() => setCropRect(null)}>Cancel</button>
+            <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 gap-2 rounded-md border border-hairline bg-surface-3 px-2.5 py-2">
+              <Button size="sm" onClick={applyCrop}>Apply crop</Button>
+              <Button variant="ghost" size="sm" onClick={() => setCropRect(null)}>Cancel</Button>
             </div>
           )}
         </div>
 
-        <aside className="img-panel">
+        <aside className="w-[320px] shrink-0 overflow-y-auto border-l border-hairline bg-surface-1">
           {/* Adjustments */}
-          <div className="panel-section">
-            <h3 className="panel-title">Adjustments</h3>
+          <div className="grid gap-2.5 border-b border-hairline p-[18px] last:border-b-0">
+            <h3 className="m-0 mb-1 text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-ink-muted">Adjustments</h3>
             {[
               ['brightness', 'Brightness', 0, 2, 0.01],
               ['contrast', 'Contrast', 0, 2, 0.01],
@@ -712,42 +731,34 @@ export default function ImageEditor({ initialImage, initialName, onClose, onExpo
               ['sharpness', 'Sharpness', 0, 1, 0.01],
               ['opacity', 'Opacity', 0, 1, 0.01],
             ].map(([key, label, min, max, step]) => (
-              <div className="field" key={key as string}>
-                <label>{label as string} — {(adj[key as keyof Adjustments] as number).toFixed(key === 'hue' ? 0 : 2)}</label>
-                <input type="range" min={min as number} max={max as number} step={step as number}
-                  value={adj[key as keyof Adjustments] as number}
-                  onChange={(e) => applyAdjustment(key as keyof Adjustments, Number(e.target.value))} />
-              </div>
+              <Range key={key as string}
+                label={`${label as string} — ${(adj[key as keyof Adjustments] as number).toFixed(key === 'hue' ? 0 : 2)}`}
+                min={min as number} max={max as number} step={step as number}
+                value={adj[key as keyof Adjustments] as number}
+                onChange={(value) => applyAdjustment(key as keyof Adjustments, value)} />
             ))}
-            <div className="field-group-title">Levels</div>
-            <div className="field">
-              <label>Black point — {adj.levels.black}</label>
-              <input type="range" min={0} max={254} step={1} value={adj.levels.black}
-                onChange={(e) => setAdj((a) => ({ ...a, levels: { ...a.levels, black: Number(e.target.value) } }))} />
-            </div>
-            <div className="field">
-              <label>White point — {adj.levels.white}</label>
-              <input type="range" min={1} max={255} step={1} value={adj.levels.white}
-                onChange={(e) => setAdj((a) => ({ ...a, levels: { ...a.levels, white: Number(e.target.value) } }))} />
-            </div>
-            <div className="field">
-              <label>Gamma — {adj.levels.gamma.toFixed(2)}</label>
-              <input type="range" min={0.1} max={3} step={0.01} value={adj.levels.gamma}
-                onChange={(e) => setAdj((a) => ({ ...a, levels: { ...a.levels, gamma: Number(e.target.value) } }))} />
-            </div>
-            <button className="btn ghost small" onClick={() => setAdj((a) => ({ ...a, levels: { black: 0, white: 255, gamma: 1 } }))}>
+            <div className="mt-1 border-t border-hairline pt-3 text-[10px] font-extrabold uppercase tracking-[0.16em] text-accent">Levels</div>
+            <Range label={`Black point — ${adj.levels.black}`} min={0} max={254} value={adj.levels.black}
+              onChange={(value) => setAdj((a) => ({ ...a, levels: { ...a.levels, black: value } }))} />
+            <Range label={`White point — ${adj.levels.white}`} min={1} max={255} value={adj.levels.white}
+              onChange={(value) => setAdj((a) => ({ ...a, levels: { ...a.levels, white: value } }))} />
+            <Range label={`Gamma — ${adj.levels.gamma.toFixed(2)}`} min={0.1} max={3} step={0.01} value={adj.levels.gamma}
+              onChange={(value) => setAdj((a) => ({ ...a, levels: { ...a.levels, gamma: value } }))} />
+            <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setAdj((a) => ({ ...a, levels: { black: 0, white: 255, gamma: 1 } }))}>
               Reset levels
-            </button>
-
-            <button className="btn ghost small" onClick={() => setAdj({ ...DEFAULT_ADJ })}>Reset all</button>
+            </Button>
+            <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setAdj({ ...DEFAULT_ADJ })}>Reset all</Button>
           </div>
 
           {/* Presets */}
-          <div className="panel-section">
-            <h3 className="panel-title">Filters / Presets</h3>
-            <div className="preset-grid">
+          <div className="grid gap-2.5 border-b border-hairline p-[18px] last:border-b-0">
+            <h3 className="m-0 text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-ink-muted">Filters / Presets</h3>
+            <div className="grid grid-cols-2 gap-1.5">
               {PRESETS.map((p) => (
-                <button key={p.name} className={`preset-btn ${preset === p.name ? 'active' : ''}`} onClick={() => applyPreset(p.name)}>
+                <button key={p.name} onClick={() => applyPreset(p.name)}
+                  className={preset === p.name
+                    ? 'rounded-sm border border-accent bg-accent-soft px-2.5 py-2 text-[11px] font-bold text-accent-hover'
+                    : 'rounded-sm border border-hairline bg-surface-2 px-2.5 py-2 text-[11px] font-bold text-ink-muted transition-colors hover:border-hairline-strong hover:text-ink'}>
                   {p.name}
                 </button>
               ))}
@@ -755,102 +766,99 @@ export default function ImageEditor({ initialImage, initialName, onClose, onExpo
           </div>
 
           {/* Transform */}
-          <div className="panel-section">
-            <h3 className="panel-title">Transform</h3>
-            <div className="field-row">
-              <button className="btn ghost small" onClick={() => rotate(90)}>Rotate 90°</button>
-              <button className="btn ghost small" onClick={() => rotate(-90)}>Rotate -90°</button>
+          <div className="grid gap-2.5 border-b border-hairline p-[18px] last:border-b-0">
+            <h3 className="m-0 text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-ink-muted">Transform</h3>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="ghost" size="sm" onClick={() => rotate(90)}>Rotate 90°</Button>
+              <Button variant="ghost" size="sm" onClick={() => rotate(-90)}>Rotate -90°</Button>
+              <Button variant="ghost" size="sm" onClick={() => flip('h')}>Flip H</Button>
+              <Button variant="ghost" size="sm" onClick={() => flip('v')}>Flip V</Button>
             </div>
-            <div className="field-row">
-              <button className="btn ghost small" onClick={() => flip('h')}>Flip H</button>
-              <button className="btn ghost small" onClick={() => flip('v')}>Flip V</button>
+            <div className="flex flex-wrap gap-2.5">
+              <label className="grid flex-1 basis-0 gap-1.5 text-[11px] font-bold text-ink-muted">Width<Input type="number" min={1} className="tabular-nums" value={canvasSize.w} onChange={(e) => resize(Number(e.target.value), canvasSize.h)} /></label>
+              <label className="grid flex-1 basis-0 gap-1.5 text-[11px] font-bold text-ink-muted">Height<Input type="number" min={1} className="tabular-nums" value={canvasSize.h} onChange={(e) => resize(canvasSize.w, Number(e.target.value))} /></label>
             </div>
-            <div className="field-row">
-              <div className="field">
-                <label>Width</label>
-                <input type="number" min={1} value={canvasSize.w} onChange={(e) => resize(Number(e.target.value), canvasSize.h)} />
-              </div>
-              <div className="field">
-                <label>Height</label>
-                <input type="number" min={1} value={canvasSize.h} onChange={(e) => resize(canvasSize.w, Number(e.target.value))} />
-              </div>
-            </div>
-            <button className="btn ghost small" onClick={() => { const s = Math.min(canvasSize.w, canvasSize.h); resize(s, s); }}>Square (1:1)</button>
+            <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => { const s = Math.min(canvasSize.w, canvasSize.h); resize(s, s); }}>Square (1:1)</Button>
           </div>
 
           {/* Brush / text / shape settings */}
           {tool === 'clone' && (
-            <div className="panel-section">
-              <h3 className="panel-title">Clone stamp</h3>
-              <p style={{ fontSize: 11, color: 'var(--ink-subtle)', margin: '0 0 8px' }}>
+            <div className="grid gap-2.5 border-b border-hairline p-[18px] last:border-b-0">
+              <h3 className="m-0 text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-ink-muted">Clone stamp</h3>
+              <p className="m-0 mb-2 text-[11px] leading-relaxed text-ink-subtle">
                 {cloneSource ? `Source set at (${Math.round(cloneSource.x)}, ${Math.round(cloneSource.y)}). Click/drag to stamp.` : 'Click on the image to set the source point.'}
               </p>
-              <button className="btn ghost small" onClick={() => setCloneSource(null)} disabled={!cloneSource}>
+              <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setCloneSource(null)} disabled={!cloneSource}>
                 Reset source
-              </button>
+              </Button>
             </div>
           )}  {/* end clone */}
           {(tool === 'brush' || tool === 'eraser') && (
-            <div className="panel-section">
-              <h3 className="panel-title">Brush</h3>
-              <div className="field"><label>Color</label><input type="color" value={brushColor} onChange={(e) => setBrushColor(e.target.value)} /></div>
-              <div className="field"><label>Size — {brushSize}px</label><input type="range" min={1} max={80} value={brushSize} onChange={(e) => setBrushSize(Number(e.target.value))} /></div>
-              <div className="field"><label>Opacity — {Math.round(brushOpacity * 100)}%</label><input type="range" min={0.05} max={1} step={0.05} value={brushOpacity} onChange={(e) => setBrushOpacity(Number(e.target.value))} /></div>
+            <div className="grid gap-2.5 border-b border-hairline p-[18px] last:border-b-0">
+              <h3 className="m-0 text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-ink-muted">Brush</h3>
+              <label className="flex items-center gap-2 text-[11px] font-bold text-ink-muted">Color<input type="color" className="h-8 w-11 cursor-pointer rounded-sm border border-hairline-strong bg-surface-2 p-0.5" value={brushColor} onChange={(e) => setBrushColor(e.target.value)} /></label>
+              <Range label={`Size — ${brushSize}px`} min={1} max={80} value={brushSize} onChange={setBrushSize} />
+              <Range label={`Opacity — ${Math.round(brushOpacity * 100)}%`} min={0.05} max={1} step={0.05} value={brushOpacity} onChange={setBrushOpacity} />
             </div>
           )}
           {tool === 'text' && (
-            <div className="panel-section">
-              <h3 className="panel-title">Text</h3>
-              <div className="field"><label>Content</label><input type="text" value={textValue} onChange={(e) => setTextValue(e.target.value)} /></div>
-              <div className="field"><label>Size — {textSize}px</label><input type="range" min={12} max={200} value={textSize} onChange={(e) => setTextSize(Number(e.target.value))} /></div>
-              <div className="field"><label>Color</label><input type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)} /></div>
+            <div className="grid gap-2.5 border-b border-hairline p-[18px] last:border-b-0">
+              <h3 className="m-0 text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-ink-muted">Text</h3>
+              <label className="grid gap-1.5 text-[11px] font-bold text-ink-muted">Content<Input type="text" value={textValue} onChange={(e) => setTextValue(e.target.value)} /></label>
+              <Range label={`Size — ${textSize}px`} min={12} max={200} value={textSize} onChange={setTextSize} />
+              <label className="flex items-center gap-2 text-[11px] font-bold text-ink-muted">Color<input type="color" className="h-8 w-11 cursor-pointer rounded-sm border border-hairline-strong bg-surface-2 p-0.5" value={textColor} onChange={(e) => setTextColor(e.target.value)} /></label>
             </div>
           )}
           {(tool === 'rect' || tool === 'circle' || tool === 'line' || tool === 'arrow') && (
-            <div className="panel-section">
-              <h3 className="panel-title">Shape</h3>
-              <div className="field"><label>Stroke</label><input type="color" value={shapeStroke} onChange={(e) => setShapeStroke(e.target.value)} /></div>
-              <div className="field"><label>Stroke width — {shapeWidth}px</label><input type="range" min={1} max={20} value={shapeWidth} onChange={(e) => setShapeWidth(Number(e.target.value))} /></div>
-              <div className="field"><label>Fill</label><input type="color" value={shapeFill === 'transparent' ? 'white' : shapeFill} onChange={(e) => setShapeFill(e.target.value)} />
-                <button className="btn ghost small" onClick={() => setShapeFill('transparent')}>Transparent</button>
+            <div className="grid gap-2.5 border-b border-hairline p-[18px] last:border-b-0">
+              <h3 className="m-0 text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-ink-muted">Shape</h3>
+              <label className="flex items-center gap-2 text-[11px] font-bold text-ink-muted">Stroke<input type="color" className="h-8 w-11 cursor-pointer rounded-sm border border-hairline-strong bg-surface-2 p-0.5" value={shapeStroke} onChange={(e) => setShapeStroke(e.target.value)} /></label>
+              <Range label={`Stroke width — ${shapeWidth}px`} min={1} max={20} value={shapeWidth} onChange={setShapeWidth} />
+              <div className="flex items-end gap-2">
+                <label className="flex flex-1 items-center gap-2 text-[11px] font-bold text-ink-muted">Fill<input type="color" className="h-8 w-11 cursor-pointer rounded-sm border border-hairline-strong bg-surface-2 p-0.5" value={shapeFill === 'transparent' ? 'white' : shapeFill} onChange={(e) => setShapeFill(e.target.value)} /></label>
+                <Button variant="ghost" size="sm" onClick={() => setShapeFill('transparent')}>Transparent</Button>
               </div>
             </div>
           )}
 
           {/* Layers */}
-          <div className="panel-section">
-            <h3 className="panel-title">Layers <button className="btn ghost small" onClick={addLayer} style={{ padding: '2px 8px' }}><PlusIcon size={13} /> Add</button></h3>
-            <div className="layer-list">
+          <div className="grid gap-2.5 border-b border-hairline p-[18px] last:border-b-0">
+            <h3 className="m-0 flex items-center justify-between text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-ink-muted">
+              Layers <Button variant="ghost" size="sm" className="h-6 px-2" onClick={addLayer}><PlusIcon size={13} /> Add</Button>
+            </h3>
+            <div className="flex flex-col gap-1.5">
               {layers.map((l) => (
-                <div key={l.id} className={`layer-row ${activeLayer === l.id ? 'active' : ''}`} onClick={() => setActiveLayer(l.id)}>
-                  <button className="layer-vis" onClick={(e) => { e.stopPropagation(); toggleLayer(l.id); }} title={l.visible ? 'Hide' : 'Show'}>
+                <div key={l.id} className={`flex items-center gap-1.5 rounded-sm border px-2 py-1.5 ${activeLayer === l.id ? 'border-accent bg-accent-soft' : 'border-hairline bg-surface-2'}`} onClick={() => setActiveLayer(l.id)}>
+                  <button className="w-[26px] shrink-0 border-0 bg-transparent text-[9px] font-extrabold uppercase tracking-[0.1em] text-ink-subtle hover:text-accent" onClick={(e) => { e.stopPropagation(); toggleLayer(l.id); }} title={l.visible ? 'Hide' : 'Show'}>
                     {l.visible ? 'On' : 'Off'}
                   </button>
-                  <span className="layer-name">{l.name}</span>
-                  <select
-                    className="blend-select"
-                    value={l.blendMode}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => setLayers((ls) => ls.map((x) => (x.id === l.id ? { ...x, blendMode: e.target.value } : x)))}
-                  >
-                    <option value="source-over">Normal</option>
-                    <option value="multiply">Multiply</option>
-                    <option value="screen">Screen</option>
-                    <option value="overlay">Overlay</option>
-                    <option value="darken">Darken</option>
-                    <option value="lighten">Lighten</option>
-                    <option value="color-dodge">Dodge</option>
-                    <option value="color-burn">Burn</option>
-                    <option value="hard-light">Hard light</option>
-                    <option value="soft-light">Soft light</option>
-                    <option value="difference">Difference</option>
-                    <option value="exclusion">Exclusion</option>
-                  </select>
-                  <input type="range" min={0} max={1} step={0.05} value={l.opacity} onClick={(e) => e.stopPropagation()} onChange={(e) => setLayerOpacity(l.id, Number(e.target.value))} style={{ width: 50 }} />
-                  <button className="layer-btn" onClick={(e) => { e.stopPropagation(); moveLayer(l.id, -1); }} title="Move up">↑</button>
-                  <button className="layer-btn" onClick={(e) => { e.stopPropagation(); moveLayer(l.id, 1); }} title="Move down">↓</button>
+                  <span className="flex-1 truncate text-[11px] text-ink">{l.name}</span>
+                  <span onClick={(e) => e.stopPropagation()}>
+                    <Select value={l.blendMode} onValueChange={(value) => setLayers((ls) => ls.map((x) => (x.id === l.id ? { ...x, blendMode: value } : x)))}>
+                      <SelectTrigger className="h-6 w-[86px] px-1.5 text-[9px]"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="source-over">Normal</SelectItem>
+                        <SelectItem value="multiply">Multiply</SelectItem>
+                        <SelectItem value="screen">Screen</SelectItem>
+                        <SelectItem value="overlay">Overlay</SelectItem>
+                        <SelectItem value="darken">Darken</SelectItem>
+                        <SelectItem value="lighten">Lighten</SelectItem>
+                        <SelectItem value="color-dodge">Dodge</SelectItem>
+                        <SelectItem value="color-burn">Burn</SelectItem>
+                        <SelectItem value="hard-light">Hard light</SelectItem>
+                        <SelectItem value="soft-light">Soft light</SelectItem>
+                        <SelectItem value="difference">Difference</SelectItem>
+                        <SelectItem value="exclusion">Exclusion</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </span>
+                  <span className="w-[50px] shrink-0" onClick={(e) => e.stopPropagation()}>
+                    <Slider aria-label="Layer opacity" min={0} max={1} step={0.05} value={[l.opacity]} onValueChange={([value]) => setLayerOpacity(l.id, value)} />
+                  </span>
+                  <button className="rounded-md bg-transparent p-1 text-[13px] text-ink-subtle hover:bg-surface-3 hover:text-ink" onClick={(e) => { e.stopPropagation(); moveLayer(l.id, -1); }} title="Move up">↑</button>
+                  <button className="rounded-md bg-transparent p-1 text-[13px] text-ink-subtle hover:bg-surface-3 hover:text-ink" onClick={(e) => { e.stopPropagation(); moveLayer(l.id, 1); }} title="Move down">↓</button>
                   {l.kind !== 'base' && (
-                    <button className="layer-btn danger" onClick={(e) => { e.stopPropagation(); removeLayer(l.id); }} title="Delete"><TrashIcon size={12} /></button>
+                    <button className="rounded-md bg-transparent p-1 text-[13px] text-ink-subtle hover:bg-surface-3 hover:text-destructive" onClick={(e) => { e.stopPropagation(); removeLayer(l.id); }} title="Delete"><TrashIcon size={12} /></button>
                   )}
                 </div>
               ))}
@@ -858,20 +866,20 @@ export default function ImageEditor({ initialImage, initialName, onClose, onExpo
           </div>
 
           {/* Batch */}
-          <div className="panel-section">
-            <h3 className="panel-title">Batch processing</h3>
-            <label className="import-zone small">
+          <div className="grid gap-2.5 p-[18px] last:border-b-0">
+            <h3 className="m-0 text-[10.5px] font-extrabold uppercase tracking-[0.14em] text-ink-muted">Batch processing</h3>
+            <label className="flex cursor-pointer items-center justify-center rounded-md border border-dashed border-hairline-strong bg-surface-2 px-3 py-3 text-[11px] text-ink-subtle transition-colors hover:border-accent hover:text-ink">
               <input type="file" accept="image/*" multiple hidden onChange={(e) => { if (e.target.files?.length) handleBatchFiles(e.target.files); e.target.value = ''; }} />
               <span>Select images to batch-export</span>
             </label>
             {batchFiles.length > 0 && (
-              <div style={{ marginTop: 8, fontSize: 11, color: 'var(--ink-muted)' }}>
+              <div className="text-[11px] text-ink-muted">
                 {batchFiles.length} image{batchFiles.length === 1 ? '' : 's'} selected
               </div>
             )}
-            <button className="btn small" style={{ marginTop: 8, width: '100%', justifyContent: 'center' }} onClick={runBatch} disabled={batchFiles.length === 0 || batchRunning}>
+            <Button size="sm" className="w-full" onClick={runBatch} disabled={batchFiles.length === 0 || batchRunning}>
               {batchRunning ? 'Processing…' : 'Apply edits & export all'}
-            </button>
+            </Button>
           </div>
         </aside>
       </div>
