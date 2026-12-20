@@ -72,6 +72,9 @@ export function useProjectPersistence({
   const cloudProjectIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
+    // The save badge syncs with the snapshot already persisted in localStorage
+    // (an external system); this is exactly what an effect is for.
+    // eslint-disable-next-line react/set-state-in-effect
     if (hasSnapshot()) setSaveState('unsaved');
   }, [clips, texts, projectName, aspect, captions, markers, inPoint, outPoint, hasSnapshot]);
 

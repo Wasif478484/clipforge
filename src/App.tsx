@@ -16,6 +16,7 @@ import { loadSettings } from './lib/settings';
 import { getStorageDiagnostics, type StorageDiagnostics } from './lib/storage';
 import { revokeAllAssetUrls } from './media';
 import type { Caption, MediaKind, TimelineMarker, TrackSettingsMap } from './types';
+import { CANVAS_SIZE } from './types';
 import type { AppMode, EditorSnapshot, MediaElements } from './lib/editorSession';
 import { useAudioGraph } from './hooks/useAudioGraph';
 import { usePlayback } from './hooks/usePlayback';
@@ -27,7 +28,7 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useProjectPersistence } from './hooks/useProjectPersistence';
 import { createAdjustmentClip, freezeFrameClip } from './lib/render';
 import { reframeSelectedClip } from './lib/reframe';
-import { exportStagePng, exportTimelineAudio, exportTimelineGif } from './lib/exporter';
+import { exportTimelineAudio, exportTimelineGif } from './lib/exporter';
 import { toast } from 'sonner';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from './components/ui/command';
 import { Toaster } from './components/ui/sonner';
@@ -43,6 +44,7 @@ export default function App() {
   const [rippleEnabled, setRippleEnabled] = useState(false);
   const [exportProgress, setExportProgress] = useState<number | null>(null);
   const [pxPerSec, setPxPerSec] = useState(45);
+  const [previewScale, setPreviewScale] = useState(1);
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [commandOpen, setCommandOpen] = useState(false);
   const [collapsedPanels, setCollapsedPanels] = useState({ media: false, inspector: false, timeline: false });
@@ -72,7 +74,7 @@ export default function App() {
 
   const audio = useAudioGraph({ stateRef, mediaEls, currentTimeRef, clips, assets });
   const playback = usePlayback({
-    canvasRef, mediaEls, stateRef, currentTimeRef, playingRef, exportRecorderRef, exportDestRef,
+    canvasRef, mediaEls, stateRef, currentTimeRef, playingRef, exportRecorderRef, exportCanvasRef, exportDestRef,
     setExportProgress, captions, applyGains: audio.applyGains, ensureAudioGraph: audio.ensureAudioGraph,
     syncAudioGraph: audio.syncAudioGraph, showToast,
   });
@@ -203,14 +205,14 @@ export default function App() {
         defaultExportFormat={loadSettings().defaultExportFormat} storageStatus={storageStatus}
         onImportCaptions={actions.importCaptions} onExportCaptions={actions.exportCaptions} saveState={project.saveState}
         onCommandPalette={() => setCommandOpen(true)} onShare={() => void exporter.handleShare()} shareBusy={exporter.sharing}
-        onFreezeFrame={() => void freezeFrameClip(canvasRef.current, playback.currentTime).then((res) => { if (!res) return; media.addAssets([res.asset]); setClips((prev) => [...prev, res.clip]); })}
+        onFreezeFrame={() => void freezeFrameClip(exporter.captureCurrentFrame(), playback.currentTime).then((res) => { if (!res) return; media.addAssets([res.asset]); setClips((prev) => [...prev, res.clip]); })}
         onAddAdjustment={() => setClips((prev) => [...prev, createAdjustmentClip({ start: playback.currentTime, duration: Math.max(1, duration - playback.currentTime) })])}
         onApplyTemplate={actions.applyTemplate}
         onReframe={() => void reframeSelectedClip({ clip: actions.selectedClip, assets, setAspect, onChangeClip: actions.patchClip, showToast })}
         multiExport={{
-          onPng: () => exportStagePng(canvasRef.current, projectName),
+          onPng: () => exporter.exportFramePng(projectName),
           onAudio: (format) => void exportTimelineAudio({ stateRef, projectName, format, showToast }),
-          onGif: () => void exportTimelineGif({ width: canvasRef.current?.width ?? 1280, height: canvasRef.current?.height ?? 720, mediaEls: mediaEls.current, stateRef, frameOptions: playback.frameOptions, projectName, showToast, onProgress: setExportProgress, cancelledRef: exportCancelledRef, onDone: () => playback.drawAndSync(currentTimeRef.current, false) }),
+          onGif: () => void exportTimelineGif({ width: CANVAS_SIZE[aspect].w, height: CANVAS_SIZE[aspect].h, mediaEls: mediaEls.current, stateRef, frameOptions: playback.frameOptions, projectName, showToast, onProgress: setExportProgress, cancelledRef: exportCancelledRef, onDone: () => playback.drawAndSync(currentTimeRef.current, false) }),
         }}
       />
       <main className={`relative z-[1] flex min-h-0 flex-col min-[721px]:grid min-[721px]:grid-rows-1 ${
@@ -228,6 +230,7 @@ export default function App() {
           recordingVoiceover={actions.voiceoverRecording} onToggleVoiceover={() => void actions.handleToggleVoiceover()}
           playhead={() => currentTimeRef.current} showToast={showToast} onRecorded={(asset, clip) => { media.addAssets([asset]); setClips((prev) => [...prev, clip]); }} />}
         <Stage ref={canvasRef} aspect={aspect} playing={playing} currentTime={currentTime} duration={duration}
+          previewScale={previewScale} onPreviewScaleChange={setPreviewScale}
           onTogglePlay={togglePlay} onSeekStart={() => seek(0)} hasContent={hasContent}
           selection={selection} clip={actions.selectedClip} text={actions.selectedText}
           onChangeClip={actions.patchClip} onChangeText={actions.patchText} />
@@ -251,7 +254,7 @@ export default function App() {
         onRemoveMarker={actions.removeMarker} inPoint={inPoint} outPoint={outPoint} onSetInPoint={actions.setInPointAtPlayhead}
         onSetOutPoint={actions.setOutPointAtPlayhead} onClearRange={actions.clearRange} trackSettings={trackSettings}
         onTrackSettingsChange={setTrackSettings} rippleEnabled={rippleEnabled} onRippleEnabledChange={setRippleEnabled}
-        onDetectBeats={() => void actions.handleDetectBeats()} onAutoCaptions={() => void actions.handleAutoCaptions()} autoCaptioning={actions.autoCaptioning}
+        onDetectBeats={() => void actions.handleDetectBeats()} onAutoCaptions={() => void actions.handleAutoCaptions()} onCancelAutoCaptions={actions.cancelAutoCaptions} autoCaptioning={actions.autoCaptioning}
       />}
       <div className="fixed bottom-4 right-4 z-[25] flex gap-1.5" aria-label="Workspace panels">
         <Button variant="ghost" size="sm" onClick={() => setCollapsedPanels((p) => ({ ...p, media: !p.media }))}>{collapsedPanels.media ? 'Show media' : 'Hide media'}</Button>

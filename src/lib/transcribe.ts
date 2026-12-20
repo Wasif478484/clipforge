@@ -62,6 +62,8 @@ export function whisperChunksToCaptions(
 export interface TranscriptionProgress {
   stage: 'audio' | 'model' | 'transcribe';
   progress: number;
+  /** Human-readable detail for the current stage (e.g. the model file being fetched). */
+  detail?: string | undefined;
 }
 
 const SAMPLE_RATE = 16000;
@@ -144,7 +146,7 @@ export async function transcribeAudioToCaptions(
       let total = 0;
       for (const file of files.values()) { loaded += file.loaded; total += file.total; }
       modelProgress = Math.max(modelProgress, total > 0 ? Math.min(0.99, loaded / total) : 0);
-      onProgress?.({ stage: 'model', progress: modelProgress });
+      onProgress?.({ stage: 'model', progress: modelProgress, detail: event.file?.split('/').pop() });
     } else if (event.status === 'ready') {
       modelProgress = 1;
       onProgress?.({ stage: 'model', progress: 1 });

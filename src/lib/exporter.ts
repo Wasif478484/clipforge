@@ -21,6 +21,7 @@ import type { RefObject } from 'react';
 import type { EditorSnapshot, MediaElements } from './editorSession';
 import type { RenderFrameOptions } from './frameRenderer';
 import { renderFrame } from './frameRenderer';
+import { sourceTimeAt } from './timelineUtils';
 import { clipVolumeAt } from './render';
 import { downloadBlob } from '../util';
 
@@ -358,7 +359,7 @@ async function seekMediaForFrame(mediaEls: MediaElements, snapshot: EditorSnapsh
     const el = mediaEls.get(clip.assetId);
     if (!(el instanceof HTMLVideoElement)) continue;
     if (!el.paused) el.pause();
-    const target = Math.min(clip.trimStart + (t - clip.start) * clip.speed, Math.max(0, asset.duration - 0.05));
+    const target = sourceTimeAt(clip, t, asset.duration);
     if (Math.abs(el.currentTime - target) < 0.002) continue;
     seeks.push(new Promise<void>((resolve) => {
       const done = () => { el.removeEventListener('seeked', done); clearTimeout(timer); resolve(); };

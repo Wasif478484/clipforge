@@ -8,8 +8,9 @@ import { CANVAS_SIZE } from '../types';
 import type { EditorSnapshot, MediaElements } from '../lib/editorSession';
 import type { RenderFrameOptions } from '../lib/frameRenderer';
 import { renderFrame } from '../lib/frameRenderer';
-import { exportTimelineMp4 } from '../lib/exporter';
+import { exportStagePng, exportTimelineMp4 } from '../lib/exporter';
 import { clipVolumeAt } from '../lib/render';
+import { sourceTimeAt } from '../lib/timelineUtils';
 import { downloadBlob, pickSupportedMime } from '../util';
 import { publishShare } from '../lib/share';
 import { supabase } from '../lib/supabase';
@@ -71,15 +72,14 @@ export function useExport({
   useEffect(() => () => stopRecorder(), [stopRecorder]);
 
   const prepareExportCanvas = useCallback((quality: ExportQuality) => {
-    if (quality === '720p') return canvasRef.current;
     const base = CANVAS_SIZE[aspect];
-    const height = quality === '4K' ? 2160 : 1080;
+    const height = quality === '720p' ? base.h : quality === '4K' ? 2160 : 1080;
     const canvas = document.createElement('canvas');
     canvas.height = height;
     canvas.width = Math.round(height * base.w / base.h);
     exportCanvasRef.current = canvas;
     return canvas;
-  }, [aspect, canvasRef, exportCanvasRef]);
+  }, [aspect, exportCanvasRef]);
 
   /* ---------------------------------------- offline (WebCodecs) MP4 export ---------------------------------------- */
 
@@ -94,7 +94,7 @@ export function useExport({
       const el = mediaEls.current.get(clip.assetId);
       if (!(el instanceof HTMLVideoElement)) continue;
       if (!el.paused) el.pause();
-      const target = Math.min(clip.trimStart + (t - clip.start) * clip.speed, Math.max(0, asset.duration - 0.05));
+      const target = sourceTimeAt(clip, t, asset.duration);
       if (Math.abs(el.currentTime - target) < 0.002) continue;
       seeks.push(new Promise<void>((resolve) => {
         const done = () => { el.removeEventListener('seeked', done); clearTimeout(timer); resolve(); };
@@ -390,6 +390,21 @@ export function useExport({
     }
   }, [stateRef, showToast, exportCancelledRef, stop, mediaEls, tryOfflineMp4Export, setExportProgress, ensureAudioGraph, syncAudioGraph, currentTimeRef, setCurrentTime, prepareExportCanvas, frameOptions, masterGainRef, exportDestRef, exportRecorderRef, exportCanvasRef, projectName, play]);
 
+  /** Render the current frame at full project resolution, ignoring the preview scale. */
+  const captureCurrentFrame = useCallback((): HTMLCanvasElement | null => {
+    const base = CANVAS_SIZE[aspect];
+    const canvas = document.createElement('canvas');
+    canvas.width = base.w;
+    canvas.height = base.h;
+    renderFrame(frameOptions(canvas, currentTimeRef.current));
+    return canvas;
+  }, [aspect, frameOptions, currentTimeRef]);
+
+  const exportFramePng = useCallback((projectName: string) => {
+    const canvas = captureCurrentFrame();
+    if (canvas) exportStagePng(canvas, projectName);
+  }, [captureCurrentFrame]);
+
   const cancelExport = useCallback(() => {
     exportCancelledRef.current = true;
     stop();
@@ -401,5 +416,5 @@ export function useExport({
     showToast('Export cancelled.');
   }, [exportCancelledRef, stop, exportRecorderRef, setExportProgress, showToast]);
 
-  return { mp4Busy, sharing, handleExport, handleExportMp4, cancelExport, handleShare, stopRecorder };
+  return { mp4Busy, sharing, handleExport, handleExportMp4, cancelExport, handleShare, stopRecorder, captureCurrentFrame, exportFramePng };
 }

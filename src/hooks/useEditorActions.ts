@@ -6,7 +6,7 @@ import type { AppMode, EditorSnapshot, Updater } from '../lib/editorSession';
 import type { VideoTemplate } from '../lib/templates';
 import { clamp, downloadBlob, pickSupportedMime, uid } from '../util';
 import { parseCaptions, serializeCaptions } from '../lib/captions';
-import { detectBeatTimes, detectSilence, duckGain, peakNormalizeGain, splitAtSilences } from '../lib/audioTools';
+import { detectBeatTimes, detectSilence, duckGain, mergeDuckKeyframes, peakNormalizeGain, splitAtSilences } from '../lib/audioTools';
 import type { SilenceRegion } from '../lib/audioTools';
 import { probeAsset } from '../media';
 import { extractClipAudio, transcribeAudioToCaptions, type TranscriptionProgress } from '../lib/transcribe';
@@ -415,11 +415,15 @@ export function useEditorActions({
         if (asset) decoded.set(assetId, await decodeAssetAudio(asset.url));
       }
       const ducked = computeDuckKeyframes(musicClips, speechClips, decoded);
+      const preserved = musicClips.filter((c) => c.keyframes?.volume?.length).length;
       setClips((prev) => prev.map((c) => {
         const frames = ducked.get(c.id);
-        return frames ? { ...c, keyframes: { ...c.keyframes, volume: frames } } : c;
+        if (!frames) return c;
+        return { ...c, keyframes: { ...c.keyframes, volume: mergeDuckKeyframes(c.keyframes?.volume, frames, c.volume) } };
       }));
-      showToast(`Ducked ${musicClips.length} music clip${musicClips.length === 1 ? '' : 's'} under ${speechTrackId.toUpperCase()}.`);
+      showToast(preserved > 0
+        ? `Ducked ${musicClips.length} music clip${musicClips.length === 1 ? '' : 's'} under ${speechTrackId.toUpperCase()} — existing volume keyframes preserved and multiplied.`
+        : `Ducked ${musicClips.length} music clip${musicClips.length === 1 ? '' : 's'} under ${speechTrackId.toUpperCase()}.`);
     } catch (err) {
       console.error(err);
       showToast('Could not decode audio for ducking.');
@@ -484,6 +488,13 @@ export function useEditorActions({
    * with Whisper (multilingual tiny, ~44 MB, one-time download to the Cache
    * Storage — nothing ever leaves this machine). Escape cancels the run.
    */
+  const captionAbortRef = useRef<AbortController | null>(null);
+
+  /**
+   * Transcribe the first sound-bearing clip into captions (Whisper, local once
+   * the model is cached; first run downloads it from Hugging Face). Escape or
+   * the Timeline Cancel button aborts the run.
+   */
   const handleAutoCaptions = useCallback(async () => {
     if (autoCaptioning) return;
     const { clips: clipList, assets: assetList, trackSettings: settings } = stateRef.current;
@@ -500,6 +511,7 @@ export function useEditorActions({
     }
     setAutoCaptioning(true);
     const controller = new AbortController();
+    captionAbortRef.current = controller;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') controller.abort(); };
     window.addEventListener('keydown', onKeyDown);
     const last = { percent: -1 };
@@ -508,7 +520,7 @@ export function useEditorActions({
       if (percent === last.percent) return;
       last.percent = percent;
       if (progress.stage === 'model') {
-        showToast(`Loading the local Whisper model… ${percent}% (first run only, then cached) · Esc to cancel`);
+        showToast(`Whisper model ${percent}%${progress.detail ? ` · ${progress.detail}` : ''} · first run downloads from Hugging Face · Esc to cancel`);
       } else if (progress.stage === 'transcribe') {
         showToast(`Transcribing locally… ${percent}% · Esc to cancel`);
       }
@@ -533,9 +545,13 @@ export function useEditorActions({
       showToast('Transcription failed — the audio could not be decoded or the model download was blocked.');
     } finally {
       window.removeEventListener('keydown', onKeyDown);
+      captionAbortRef.current = null;
       setAutoCaptioning(false);
     }
   }, [autoCaptioning, stateRef, showToast, setCaptions]);
+
+  /** Abort a running caption run; the Timeline Cancel button and Esc both land here. */
+  const cancelAutoCaptions = useCallback(() => { captionAbortRef.current?.abort(); }, []);
 
   const handleDeleteSelection = useCallback(() => {
     const ids = new Set(selectedIds);
@@ -770,6 +786,7 @@ export function useEditorActions({
     handleAutoDuck,
     handleToggleVoiceover,
     handleAutoCaptions,
+    cancelAutoCaptions,
     handleDeleteSelection,
     handleSelect,
     copySelection,

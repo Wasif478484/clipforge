@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { marqueeClipIds, packedStarts } from '../components/Timeline';
+import { marqueeClipIds, packedStarts } from '../lib/timelineUtils';
 
 const clips = [
   { id: 'a', trackId: 'v1', start: 0, duration: 2 },

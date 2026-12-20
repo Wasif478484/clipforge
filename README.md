@@ -12,6 +12,8 @@ nothing is uploaded.
 built from public web standards (Canvas, WebCodecs-era APIs, MediaRecorder) as an
 open alternative for people who want a CapCut-style editor they can own and modify.
 
+![ClipForge landing page with the 3D editor hero](docs/assets/landing-preview.png)
+
 ## Features (MVP)
 
 - Import video / audio / image files, or generate sample assets in-browser
@@ -25,6 +27,13 @@ open alternative for people who want a CapCut-style editor they can own and modi
 - Local background removal with vendored MediaPipe WASM and Selfie Segmenter model
 - Local MP4 transcoding with vendored FFmpeg WASM
 - Local storage diagnostics with low-storage warnings before project caching/export
+- Whisper captions (local; the first run downloads the model), caption presets, `.srt` / `.vtt` import and export
+- Audio tools: silence removal, beat markers, normalize, auto-duck (keeps existing keyframes), voiceover recording
+- Keyframes with easing, visual and audio fade handles, masks, chroma key, adjustment layers, freeze frames
+- Screen / webcam / picture-in-picture recorder, auto-reframe to 9:16
+- Starter templates, marquee selection, close-gaps, media filter/search, shortcuts sheet
+- Side exports: PNG frame, WAV/MP3 audio, animated GIF
+- Share links for finished cuts (deployments with a Supabase backend)
 
 ## Stack
 
@@ -110,6 +119,13 @@ npx vercel --prod # production
 ```
 
 `vercel.json` SPA rewrites are included; the build output is `dist/`.
+
+## What's new in v0.3.0
+
+- Phase D feature set: captions, audio tools, keyframes, masks/chroma, adjustment layers, freeze frames, auto-reframe, the recorder, side exports and starter templates.
+- New UI stack: Tailwind CSS v4 + shadcn/Radix primitives across the editor, and a motion kit on the landing page. Editor interactions stay instant; animation lives on the landing page only.
+- Preview quality control (Full / 1/2 / 1/4) that never lowers export resolution: exports always render on their own full-resolution canvas.
+- Reversed clips now export the same as the live preview (the offline MP4 path maps source time backwards within the trimmed span).
 
 ## Roadmap
 
