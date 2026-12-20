@@ -13,6 +13,7 @@ interface Options {
   currentTimeRef: RefObject<number>;
   playingRef: RefObject<boolean>;
   exportRecorderRef: RefObject<MediaRecorder | null>;
+  exportCanvasRef: RefObject<HTMLCanvasElement | null>;
   exportDestRef: RefObject<MediaStreamAudioDestinationNode | null>;
   setExportProgress: Dispatch<SetStateAction<number | null>>;
   captions: Caption[];
@@ -28,7 +29,7 @@ interface Options {
  */
 export function usePlayback({
   canvasRef, mediaEls, stateRef, currentTimeRef, playingRef,
-  exportRecorderRef, exportDestRef, setExportProgress, captions,
+  exportRecorderRef, exportCanvasRef, exportDestRef, setExportProgress, captions,
   applyGains, ensureAudioGraph, syncAudioGraph, showToast,
 }: Options) {
   const [currentTime, setCurrentTime] = useState(0);
@@ -87,10 +88,23 @@ export function usePlayback({
   }, [mediaEls, stateRef]);
 
   const drawAndSync = useCallback((t: number, isPlaying: boolean) => {
-    if (canvasRef.current) renderFrame(frameOptions(canvasRef.current, t));
+    const stage = canvasRef.current;
+    // A realtime export records the full-resolution export canvas, not the
+    // (possibly downscaled) preview; mirror it onto the stage so the user sees it.
+    const exportCanvas = exportRecorderRef.current ? exportCanvasRef.current : null;
+    if (exportCanvas) {
+      renderFrame(frameOptions(exportCanvas, t));
+      const ctx = stage?.getContext('2d');
+      if (stage && ctx) {
+        ctx.clearRect(0, 0, stage.width, stage.height);
+        ctx.drawImage(exportCanvas, 0, 0, stage.width, stage.height);
+      }
+    } else if (stage) {
+      renderFrame(frameOptions(stage, t));
+    }
     syncPlayback(t, isPlaying);
     applyGains(t);
-  }, [canvasRef, frameOptions, syncPlayback, applyGains]);
+  }, [canvasRef, exportCanvasRef, exportRecorderRef, frameOptions, syncPlayback, applyGains]);
 
   const finishPlayback = useCallback(() => {
     cancelAnimationFrame(rafRef.current);

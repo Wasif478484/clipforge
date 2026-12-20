@@ -14,6 +14,9 @@ interface Props {
   onTogglePlay: () => void;
   onSeekStart: () => void;
   hasContent: boolean;
+  /** Backing-store scale for the visible preview (1, 0.5, 0.25). Export stays full-res. */
+  previewScale?: number;
+  onPreviewScaleChange?: (scale: number) => void;
   /** Optional on-canvas gizmo wiring; without these the stage renders as before. */
   selection?: Selection;
   clip?: Clip | null;
@@ -59,6 +62,7 @@ const HANDLE = 'pointer-events-auto absolute size-[11px] touch-none rounded-[2px
 const Stage = forwardRef<HTMLCanvasElement, Props>(function Stage(
   {
     aspect, playing, currentTime, duration, onTogglePlay, onSeekStart, hasContent,
+    previewScale = 1, onPreviewScaleChange,
     selection, clip, text, onChangeClip, onChangeText,
   },
   canvasRef,
@@ -294,7 +298,7 @@ const Stage = forwardRef<HTMLCanvasElement, Props>(function Stage(
             width: aspect === '9:16' ? undefined : '100%',
           }}
         >
-          <canvas ref={canvasRef} width={size.w} height={size.h} aria-label="Video preview" className="block size-full rounded-[inherit]" />
+          <canvas ref={canvasRef} width={Math.round(size.w * previewScale)} height={Math.round(size.h * previewScale)} aria-label="Video preview" className="block size-full rounded-[inherit]" />
           {renderGizmo()}
           {!hasContent && (
             <div className="absolute inset-0 z-[2] flex flex-col items-center justify-center gap-3.5 text-center">
@@ -318,6 +322,16 @@ const Stage = forwardRef<HTMLCanvasElement, Props>(function Stage(
           <b className="text-accent">{formatTime(currentTime)}</b> / {formatTime(duration)}
         </div>
         <div className="flex-1" />
+        {onPreviewScaleChange && (
+          <div className="flex items-center gap-0.5 rounded-full border border-hairline-strong bg-surface-2 p-0.5" role="group" aria-label="Preview quality">
+            {([['Full', 1], ['1/2', 0.5], ['1/4', 0.25]] as const).map(([label, scale]) => (
+              <button key={label} onClick={() => onPreviewScaleChange(scale)} aria-pressed={previewScale === scale}
+                className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-bold text-ink-muted transition-colors hover:text-ink', previewScale === scale && 'bg-accent text-on-accent hover:text-on-accent')}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="font-mono text-[11px] text-ink-subtle">
           canvas {size.w}×{size.h}
         </div>
