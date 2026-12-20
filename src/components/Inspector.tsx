@@ -340,7 +340,7 @@ export default function Inspector({
               <span className="text-[10.5px] leading-snug text-ink-subtle tabular-nums">
                 Timeline width {clip.duration.toFixed(2)}s · source span {(clip.duration * clip.speed).toFixed(2)}s at {clip.speed.toFixed(2)}×
               </span>
-              <CheckField label="Reverse playback (video is seeked backwards frame by frame)" checked={clip.reversed ?? false}
+              <CheckField label="Reverse playback (video frames play backwards, in preview and export)" checked={clip.reversed ?? false}
                 onCheckedChange={(checked) => onChangeClip(clip.id, { reversed: checked })} />
 
               <GroupTitle>Keyframes</GroupTitle>

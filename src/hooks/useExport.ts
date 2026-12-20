@@ -10,6 +10,7 @@ import type { RenderFrameOptions } from '../lib/frameRenderer';
 import { renderFrame } from '../lib/frameRenderer';
 import { exportTimelineMp4 } from '../lib/exporter';
 import { clipVolumeAt } from '../lib/render';
+import { sourceTimeAt } from '../lib/timelineUtils';
 import { downloadBlob, pickSupportedMime } from '../util';
 import { publishShare } from '../lib/share';
 import { supabase } from '../lib/supabase';
@@ -94,7 +95,7 @@ export function useExport({
       const el = mediaEls.current.get(clip.assetId);
       if (!(el instanceof HTMLVideoElement)) continue;
       if (!el.paused) el.pause();
-      const target = Math.min(clip.trimStart + (t - clip.start) * clip.speed, Math.max(0, asset.duration - 0.05));
+      const target = sourceTimeAt(clip, t, asset.duration);
       if (Math.abs(el.currentTime - target) < 0.002) continue;
       seeks.push(new Promise<void>((resolve) => {
         const done = () => { el.removeEventListener('seeked', done); clearTimeout(timer); resolve(); };
