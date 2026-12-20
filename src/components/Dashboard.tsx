@@ -236,7 +236,7 @@ export default function Dashboard({
           <a className="flex items-center gap-2.5 rounded-sm border border-transparent px-3 py-2 text-[12.5px] font-semibold text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink" href={RELEASES} target="_blank" rel="noreferrer">
             <DownloadIcon size={16} strokeWidth={1.7} />
             <span>Download</span>
-            <span className="ml-auto text-[9px] text-ink-subtle">v0.2.0</span>
+            <span className="ml-auto text-[9px] text-ink-subtle">v0.3.0</span>
           </a>
           <a className="flex items-center gap-2.5 rounded-sm border border-transparent px-3 py-2 text-[12.5px] font-semibold text-ink-muted transition-colors hover:bg-surface-2 hover:text-ink" href={REPO} target="_blank" rel="noreferrer">
             <BookIcon size={16} strokeWidth={1.7} />
@@ -472,4 +472,5 @@ export default function Dashboard({
     </div>
   );
 }
+
 

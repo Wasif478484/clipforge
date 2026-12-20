@@ -265,7 +265,7 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
                 <div className="tool__icon"><FilmIcon size={20} strokeWidth={1.7} /></div>
                 <h3>Install on your desktop</h3>
                 <p>Windows installer on every release; macOS and Linux builds run in CI.</p>
-                <div className="tool__meta">v0.2.0 · MIT licensed</div>
+                <div className="tool__meta">v0.3.0 · MIT licensed</div>
               </SpotlightCard>
             </div>
           </div>
@@ -286,7 +286,7 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
                   <span className="ui-term__title">clipforge/export</span>
                   <span className="ui-meta">zsh</span>
                   <span className="ui-spacer" />
-                  <span className="ui-chip ui-chip--plain ui-term__branch">v0.2.0</span>
+                  <span className="ui-chip ui-chip--plain ui-term__branch">v0.3.0</span>
                 </div>
                 <div className="ui-term__screen" data-term-screen>
                   <div className="ui-term__track" data-term-track>
@@ -330,7 +330,7 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
           <div className="closing__cta">
             <div className="closing__copy">
               <h2 id="close-h">ClipForge is free and MIT licensed</h2>
-              <p className="lede">Download v0.2.0 for Windows — macOS and Linux builds ship with every release.</p>
+              <p className="lede">Download v0.3.0 for Windows — macOS and Linux builds ship with every release.</p>
             </div>
             <div className="closing__action">
               <a className="btn btn--xl" href={RELEASES_URL}>Download for Windows</a>
@@ -380,4 +380,5 @@ export default function LandingPage({ onLaunchEditor, onOpenProjects }: Props) {
     </>
   );
 }
+
 

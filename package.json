@@ -1,7 +1,7 @@
 {
   "name": "clipforge",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Free, open-source video editor for the browser and desktop. Not affiliated with CapCut or ByteDance.",
   "license": "MIT",
   "author": "ClipForge contributors",
@@ -153,3 +153,4 @@
     "vitest": "^5.1.0"
   }
 }
+
