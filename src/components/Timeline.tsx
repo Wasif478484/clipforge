@@ -4,6 +4,7 @@ import { clamp } from '../util';
 import { FilmIcon, MusicIcon, TypeIcon } from '../icons';
 import { cn } from '@/lib/utils';
 import { Slider } from '@/components/ui/slider';
+import { marqueeClipIds, packedStarts } from '../lib/timelineUtils';
 
 interface Props {
   clips: Clip[];
@@ -39,6 +40,7 @@ interface Props {
   onRippleEnabledChange: (enabled: boolean) => void;
   onDetectBeats?: () => void;
   onAutoCaptions?: () => void;
+  onCancelAutoCaptions?: () => void;
   autoCaptioning?: boolean;
 }
 
@@ -54,29 +56,6 @@ type DropHint = { trackId: string; time: number; snapped: boolean };
 
 const formatTick = (s: number): string =>
   `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-
-/** Clip ids a marquee range [from, to] (seconds) touches on one track. */
-export function marqueeClipIds(
-  clips: readonly { id: string; trackId: string; start: number; duration: number }[],
-  range: { trackId: string; from: number; to: number },
-): string[] {
-  const from = Math.min(range.from, range.to);
-  const to = Math.max(range.from, range.to);
-  return clips
-    .filter((clip) => clip.trackId === range.trackId && clip.start < to && clip.start + clip.duration > from)
-    .map((clip) => clip.id);
-}
-
-/** Repack clips with no gaps, keeping the first clip's start. */
-export function packedStarts(clips: readonly { id: string; start: number; duration: number }[]): { id: string; start: number }[] {
-  const sorted = [...clips].sort((a, b) => a.start - b.start);
-  let cursor = sorted[0]?.start ?? 0;
-  return sorted.map((clip) => {
-    const start = cursor;
-    cursor += clip.duration;
-    return { id: clip.id, start };
-  });
-}
 
 const TRACK_ICONS = { video: FilmIcon, audio: MusicIcon, text: TypeIcon } as const;
 const TrackIcon = ({ kind }: { kind: 'video' | 'audio' | 'text' }) => {
@@ -154,6 +133,7 @@ export default function Timeline({
   onRippleEnabledChange,
   onDetectBeats,
   onAutoCaptions,
+  onCancelAutoCaptions,
   autoCaptioning,
 }: Props) {
   const dragRef = useRef<DragState>(null);
@@ -613,7 +593,15 @@ export default function Timeline({
           <button className={toolClass(rippleEnabled)} onClick={() => onRippleEnabledChange(!rippleEnabled)} aria-pressed={rippleEnabled} title="Toggle ripple editing">Ripple</button>
           <button className={toolClass()} onClick={onAddMarker} title="Add marker at playhead">Marker</button>
           {onDetectBeats && <button className={toolClass()} onClick={onDetectBeats} title="Detect music beats and add markers (analyzes the first audio clip)">Beats</button>}
-          {onAutoCaptions && <button className={toolClass()} onClick={onAutoCaptions} disabled={autoCaptioning} title="Transcribe the first audio-capable clip into captions, fully local (Whisper, ~44 MB one-time download)">{autoCaptioning ? 'Transcribing…' : 'Captions'}</button>}
+          {onAutoCaptions && (
+            <button
+              className={toolClass(autoCaptioning)}
+              onClick={autoCaptioning ? onCancelAutoCaptions : onAutoCaptions}
+              title={autoCaptioning ? 'Cancel caption generation (Esc)' : 'Transcribe the first audio-capable clip into captions, fully local (Whisper downloads ~44 MB on first run)'}
+            >
+              {autoCaptioning ? 'Cancel' : 'Captions'}
+            </button>
+          )}
           <button className={toolClass()} onClick={onSetInPoint} title="Set in point at playhead">I</button>
           <button className={toolClass()} onClick={onSetOutPoint} title="Set out point at playhead">O</button>
           {(inPoint !== null || outPoint !== null) && <button className={toolClass()} onClick={onClearRange} title="Clear in and out points">Clear range</button>}

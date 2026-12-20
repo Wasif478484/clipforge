@@ -254,7 +254,7 @@ export default function App() {
         onRemoveMarker={actions.removeMarker} inPoint={inPoint} outPoint={outPoint} onSetInPoint={actions.setInPointAtPlayhead}
         onSetOutPoint={actions.setOutPointAtPlayhead} onClearRange={actions.clearRange} trackSettings={trackSettings}
         onTrackSettingsChange={setTrackSettings} rippleEnabled={rippleEnabled} onRippleEnabledChange={setRippleEnabled}
-        onDetectBeats={() => void actions.handleDetectBeats()} onAutoCaptions={() => void actions.handleAutoCaptions()} autoCaptioning={actions.autoCaptioning}
+        onDetectBeats={() => void actions.handleDetectBeats()} onAutoCaptions={() => void actions.handleAutoCaptions()} onCancelAutoCaptions={actions.cancelAutoCaptions} autoCaptioning={actions.autoCaptioning}
       />}
       <div className="fixed bottom-4 right-4 z-[25] flex gap-1.5" aria-label="Workspace panels">
         <Button variant="ghost" size="sm" onClick={() => setCollapsedPanels((p) => ({ ...p, media: !p.media }))}>{collapsedPanels.media ? 'Show media' : 'Hide media'}</Button>

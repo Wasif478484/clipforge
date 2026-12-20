@@ -2,6 +2,9 @@
 // a Float32Array first, so every function here is unit-testable and shared by
 // the editor's beat/silence/normalize features.
 
+import type { KeyframePoint } from '../types';
+import { interpolateKeyframes } from './render';
+
 export interface RmsEnvelope {
   values: number[];
   hopSeconds: number;
@@ -193,4 +196,17 @@ export function splitAtSilences(
   if (cursor < end) push(cursor, end);
   const kept = keep.reduce((sum, span) => sum + span.duration, 0);
   return { keep, removed: duration - kept };
+}
+
+/**
+ * Multiply a duck envelope into existing volume keyframes at the union of
+ * their times, so auto-duck lowers the music without discarding hand-set keys.
+ */
+export function mergeDuckKeyframes(existing: KeyframePoint[] | undefined, duck: KeyframePoint[], fallback: number): KeyframePoint[] {
+  if (!existing?.length) return duck;
+  const times = [...new Set([...existing.map((f) => f.t), ...duck.map((f) => f.t)])].sort((a, b) => a - b);
+  return times.map((t) => ({
+    t,
+    value: Math.max(0, Math.min(1, interpolateKeyframes(existing, t, fallback) * interpolateKeyframes(duck, t, 1))),
+  }));
 }
